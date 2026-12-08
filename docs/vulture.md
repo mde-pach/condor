@@ -16,7 +16,7 @@ Replace `vulture` with `condor` (or `uvx cndr`). Options, `[tool.vulture]`,
   dead code.
 - **New options**: `--format json|sarif`, `--only KINDS`,
   `--no-report PATTERNS` (scan for uses without reporting), and directories
-  are scanned without what `.gitignore` ignores.
+  are scanned without the untracked files `.gitignore` ignores.
 
 ## Different
 

@@ -415,7 +415,7 @@ pub fn help() -> String {
         "{}
 condor finds unused code in Python programs. It accepts vulture's options and
 reads [tool.vulture] and [tool.condor] in pyproject.toml. Directories are
-scanned without the files that .gitignore ignores.
+scanned without the files that .gitignore ignores and git does not track.
 
 positional arguments:
   PATH                  Python files or directories. For each directory, all

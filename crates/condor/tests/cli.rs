@@ -77,6 +77,30 @@ fn i9_gitignore() {
 }
 
 #[test]
+fn i9_tracked_files_are_scanned_even_when_ignored() {
+    // `env/` is ignored, but git tracks `pkg/env/run.py`: it is scanned, so the use it holds counts. An ignored
+    // file git does not track is still skipped.
+    let dir = project(
+        "gitignore_tracked",
+        &[
+            (".gitignore", "env/\n"),
+            ("pkg/provider.py", "class Provider:\n    def details(self):\n        return 1\n"),
+            ("pkg/env/run.py", "from pkg.provider import Provider\nprint(Provider().details())\n"),
+            ("env/lib/dep.py", "def in_venv():\n    pass\n"),
+        ],
+    );
+    let git = |args: &[&str]| {
+        let ok = std::process::Command::new("git").args(args).current_dir(&dir).output().unwrap().status.success();
+        assert!(ok, "git {args:?}");
+    };
+    git(&["init", "-q"]);
+    git(&["add", ".gitignore", "pkg/provider.py"]);
+    git(&["add", "-f", "pkg/env/run.py"]);
+    let (code, out) = condor(&dir, &["."]);
+    assert_eq!((code, out.as_str()), (0, ""));
+}
+
+#[test]
 fn i10_no_report_still_counts_uses() {
     let dir = project(
         "no_report",
