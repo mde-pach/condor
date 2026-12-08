@@ -112,8 +112,10 @@ combined with them. (vulture #405)
 
 **I9. `.gitignore`.** When a directory is scanned, paths ignored by
 `.gitignore`, `.git/info/exclude` and `.ignore` files are skipped (virtual
-environments, build output). Files given explicitly are always scanned.
-(vulture #344)
+environments, build output), unless git tracks them: as for git, ignoring
+applies to untracked files only, so a tracked module in a directory named like
+an ignored one (`env/`) is scanned and the names it uses count. Files given
+explicitly are always scanned. (vulture #344)
 
 **I10. Scan without reporting.** `--no-report PATTERNS` (`no_report` in the
 configuration) scans the matching files, so the names they use count, but does

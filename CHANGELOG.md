@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.1
+
+- Files git tracks are scanned even when `.gitignore` ignores them, as git
+  itself treats them: a tracked module under a directory named like an ignored
+  one (`env/`) was skipped, so the names it used were reported as unused.
+
 ## 0.3.0
 
 Fixes from an audit of 0.2.0.
