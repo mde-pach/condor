@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.0
+
+- `--shadow-file SOURCE SHADOW` (repeatable, as in mypy): read SHADOW in place
+  of SOURCE, a module or the config file. A SOURCE that does not exist is
+  scanned when it is under a scanned directory, and an empty SHADOW stands for
+  a file that does not exist, so a project can be scanned as it was before a
+  change without copying it.
+
 ## 0.3.1
 
 - Files git tracks are scanned even when `.gitignore` ignores them, as git

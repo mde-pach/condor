@@ -23,6 +23,8 @@ pub struct CliArgs {
     pub format: Option<String>,
     pub no_report: Option<Vec<String>>,
     pub only: Option<Vec<String>>,
+    /// `--shadow-file SOURCE SHADOW`, in order: SOURCE is read from SHADOW.
+    pub shadow_files: Vec<(String, String)>,
     /// Paths used when neither the command line nor the configuration gives
     /// any (`.` for `condor query` and `condor server`).
     pub default_paths: Vec<String>,
@@ -51,6 +53,7 @@ enum Action {
     Format,
     NoReport,
     Only,
+    ShadowFile,
 }
 
 impl Action {
@@ -65,7 +68,13 @@ impl Action {
                 | Action::Format
                 | Action::NoReport
                 | Action::Only
+                | Action::ShadowFile
         )
+    }
+
+    /// How many values it takes (argparse's `nargs`).
+    fn nargs(self) -> usize {
+        if self == Action::ShadowFile { 2 } else { 1 }
     }
 
     /// `argument <names>` in error messages.
@@ -84,12 +93,13 @@ impl Action {
             Action::Format => "--format",
             Action::NoReport => "--no-report",
             Action::Only => "--only",
+            Action::ShadowFile => "--shadow-file",
         }
     }
 }
 
 /// Option strings in the order the parser registers them.
-const OPTION_STRINGS: [(&str, Action); 15] = [
+const OPTION_STRINGS: [(&str, Action); 16] = [
     ("-h", Action::Help),
     ("--help", Action::Help),
     ("--exclude", Action::Exclude),
@@ -105,6 +115,7 @@ const OPTION_STRINGS: [(&str, Action); 15] = [
     ("--format", Action::Format),
     ("--no-report", Action::NoReport),
     ("--only", Action::Only),
+    ("--shadow-file", Action::ShadowFile),
 ];
 
 fn lookup(s: &str) -> Option<Action> {
@@ -353,6 +364,8 @@ fn consume_optional(
                 extras.push(format!("-{explicit}"));
                 stop = start + 1;
                 break;
+            } else if act.nargs() > 1 {
+                return Err(action_error(act, &format!("expected {} arguments", act.nargs())));
             } else if act.takes_value() {
                 taken.push((act, vec![explicit]));
                 stop = start + 1;
@@ -363,11 +376,13 @@ fn consume_optional(
         }
         let next = start + 1;
         if act.takes_value() {
-            if pattern.get(next) != Some(&'A') {
-                return Err(action_error(act, "expected one argument"));
+            let n = act.nargs();
+            if (next..next + n).any(|i| pattern.get(i) != Some(&'A')) {
+                let expected = if n == 1 { "expected one argument".to_string() } else { format!("expected {n} arguments") };
+                return Err(action_error(act, &expected));
             }
-            taken.push((act, vec![argv[next].clone()]));
-            stop = next + 1;
+            taken.push((act, argv[next..next + n].to_vec()));
+            stop = next + n;
         } else {
             taken.push((act, Vec::new()));
             stop = next;
@@ -400,6 +415,7 @@ fn apply(act: Action, values: Vec<String>, out: &mut CliArgs) -> Result<(), Exit
         Action::Format => out.format = Some(values[0].clone()),
         Action::NoReport => out.no_report = Some(csv(&values[0])),
         Action::Only => out.only = Some(csv(&values[0])),
+        Action::ShadowFile => out.shadow_files.push((values[0].clone(), values[1].clone())),
         Action::MinConfidence => match py_int(&values[0]) {
             Some(n) => out.min_confidence = Some(n),
             None => {
@@ -452,6 +468,11 @@ options:
                         class, function, import, method, property, variable,
                         unreachable_code, whitelist_entry (or their V codes).
   --format FORMAT       Output format: text (default), json or sarif.
+  --shadow-file SOURCE SHADOW
+                        Read SHADOW's content in place of SOURCE, a module or
+                        the config file (repeatable). A SOURCE that does not
+                        exist is scanned when it is under a scanned directory;
+                        an empty SHADOW stands for a file that does not exist.
   -v, --verbose         Log definitions and uses while scanning.
   --version             show program's version number and exit
 ",
@@ -484,6 +505,11 @@ mod tests {
         assert_eq!(p(&["-v", "--make-whitelist", "p"]).unwrap().verbose, Some(true));
         assert_eq!(p(&[]).unwrap().paths, None);
         assert_eq!(p(&["--help"]).unwrap_err().code, 0);
+        assert_eq!(
+            p(&["--shadow-file", "a.py", "b.py", "--shadow-file", "c.py", "d.py", "x"]).unwrap().shadow_files,
+            vec![("a.py".into(), "b.py".into()), ("c.py".into(), "d.py".into())]
+        );
+        assert_eq!(p(&["--shadow-file", "a.py", "b.py", "x"]).unwrap().paths, Some(vec!["x".into()]));
         assert_eq!(p(&["--version"]).unwrap_err().code, 0);
     }
 
@@ -492,6 +518,8 @@ mod tests {
         assert!(rejected(&["a", "--exclude", "x", "b"]));
         assert!(rejected(&["--i", "x", "a"]));
         assert!(rejected(&["--exclude"]));
+        assert!(rejected(&["--shadow-file", "a.py"]));
+        assert!(rejected(&["--shadow-file=a.py", "b.py"]));
         assert!(rejected(&["--min-confidence", "1.5"]));
         assert!(rejected(&["--invalid-argument", "a"]));
         assert!(rejected(&["--verbose=1", "a"]));

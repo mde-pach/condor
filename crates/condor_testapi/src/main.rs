@@ -96,7 +96,7 @@ fn session(req: &Value) -> Value {
             match condor::discover::get_modules(&strings(&sc["paths"]), &cwd) {
                 Ok(modules) => {
                     let exclude = run::exclude_patterns(&strings(&sc["exclude"]));
-                    if let Err(code) = run::scavenge(&python, &modules, &exclude, &opts, &mut analysis, &mut out) {
+                    if let Err(code) = run::scavenge(&python, &modules, &[], &exclude, &opts, &mut analysis, &mut out) {
                         exit = json!({"code": code});
                     }
                 }
@@ -240,7 +240,7 @@ fn explain(req: &Value) -> Value {
         let exclude = run::exclude_patterns(&config.exclude);
         let mut analysis = Analysis::default();
         let mut out = Output::default();
-        let _ = run::scavenge(&python, &modules, &exclude, &opts, &mut analysis, &mut out);
+        let _ = run::scavenge(&python, &modules, &[], &exclude, &opts, &mut analysis, &mut out);
         Ok::<_, String>(condor_python::plugins::explain(&analysis, &python.plugins))
     })();
     match result {

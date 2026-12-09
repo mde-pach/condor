@@ -129,6 +129,15 @@ given kinds: `attribute`, `class`, `function`, `import`, `method`, `property`,
 `variable`, `unreachable_code`, `whitelist_entry`, or their codes (`V103`),
 in any case. (vulture #303)
 
+**I12. Shadow files.** `--shadow-file SOURCE SHADOW` (repeatable, as in mypy)
+reads SHADOW's content in place of SOURCE, a module or the config file;
+reports name SOURCE. A SOURCE that does not exist is scanned when it is a
+`*.py` file under a scanned directory (a deleted file, as it was), and an empty
+SHADOW stands for a file that does not exist (an added one), so the project
+can be scanned as it was before a change without copying it: run once with
+shadows, once without, and compare. A SHADOW that cannot be read exits with
+status 1.
+
 ## Configuration
 
 condor reads `[tool.vulture]`, then `[tool.condor]`, whose keys take

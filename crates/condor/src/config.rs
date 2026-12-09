@@ -24,6 +24,8 @@ pub struct Config {
     pub plugins: Vec<String>,
     /// The project's entry points (`[project.scripts]`, ...).
     pub entry_points: Vec<EntryPoint>,
+    /// `--shadow-file`: each SOURCE (resolved, normalised) with the content read from its SHADOW.
+    pub shadows: Vec<(std::path::PathBuf, String)>,
 }
 
 impl Default for Config {
@@ -43,6 +45,7 @@ impl Default for Config {
             only: Vec::new(),
             plugins: Vec::new(),
             entry_points: Vec::new(),
+            shadows: Vec::new(),
         }
     }
 }
@@ -198,6 +201,15 @@ pub enum Outcome {
 pub fn make_config(cli: CliArgs, cwd: &Path, toml_content: Option<(&str, String)>) -> Outcome {
     let exit = |code: i32, stderr: String| Outcome::Exit(Exit { code, stdout: String::new(), stderr });
     let cli_only_given = cli.only.is_some();
+    let mut shadows = Vec::new();
+    for (source, shadow) in &cli.shadow_files {
+        let path = condor_core::paths::resolve(Path::new(shadow), cwd);
+        match std::fs::read(&path) {
+            Ok(bytes) => shadows.push((normal(&condor_core::paths::resolve(Path::new(source), cwd)), bytes)),
+            Err(e) => return exit(1, format!("Error: could not read {}: {e}\n", path.display())),
+        }
+    }
+    let shadow_of = |p: &Path| shadows.iter().rev().find(|(s, _)| *s == normal(p)).map(|(_, b)| b.clone());
     let mut entry_points = Vec::new();
     // `plugins` in a config file are relative to its directory.
     let mut plugin_base: Option<std::path::PathBuf> = None;
@@ -212,8 +224,10 @@ pub fn make_config(cli: CliArgs, cwd: &Path, toml_content: Option<(&str, String)
         },
         None => {
             let toml_path = condor_core::paths::resolve(Path::new(&cli.config), cwd);
-            if toml_path.is_file() {
-                let content = match std::fs::read(&toml_path) {
+            let shadowed = shadow_of(&toml_path);
+            if shadowed.is_some() || toml_path.is_file() {
+                let read = shadowed.map_or_else(|| std::fs::read(&toml_path), Ok);
+                let content = match read {
                     Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
                     Err(e) => return exit(1, format!("Error: could not read {}: {e}\n", toml_path.display())),
                 };
@@ -235,7 +249,8 @@ pub fn make_config(cli: CliArgs, cwd: &Path, toml_content: Option<(&str, String)
         }
     };
 
-    let mut config = Config { entry_points, ..Config::default() };
+    let shadows = shadows.into_iter().map(|(p, b)| (p, String::from_utf8_lossy(&b).into_owned())).collect();
+    let mut config = Config { entry_points, shadows, ..Config::default() };
     for (key, value) in &settings {
         let list = |v: &Value| match v {
             Value::List(l) => strings(l, key),
@@ -348,4 +363,9 @@ pub fn make_config(cli: CliArgs, cwd: &Path, toml_content: Option<(&str, String)
         return Outcome::InputError("Please pass at least one file or directory".into(), banner);
     }
     Outcome::Config(config, banner)
+}
+
+/// `path` with `.` components dropped and native separators, to compare paths given in different forms.
+pub fn normal(path: &Path) -> std::path::PathBuf {
+    path.components().filter(|c| !matches!(c, std::path::Component::CurDir)).collect()
 }
