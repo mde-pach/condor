@@ -1,6 +1,6 @@
 [plugin]
 name = "django"
-description = "Model fields, Meta options, framework hooks and options, template tags and signal receivers."
+description = "Models and their fields, Meta options, settings, URLconf names, framework hooks and options, template tags and signal receivers."
 when_imported = ["django"]
 
 # Lists of hooks and options are the public methods and class attributes of
