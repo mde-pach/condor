@@ -367,6 +367,30 @@ fn settings_modules_are_named_within_the_project() {
 }
 
 #[test]
+fn django_models_are_used_without_references() {
+    // Django reaches models through its app registry, so no code needs to
+    // name them; a class on a same-named base from elsewhere is not a model.
+    let models = "from django.db import models\nclass Line(models.Model):\n    label = models.CharField(max_length=10)\n\
+                  class Invoice(Line):\n    pass\nclass Totals:\n    pass\n";
+    let other = "from orm import Model\nclass Record(Model):\n    pass\n";
+    let mut found = names(&[("app/models.py", models), ("shop/records.py", other)]);
+    found.sort();
+    assert_eq!(found, ["Record", "Totals"]);
+}
+
+#[test]
+fn django_urlconf_names_are_used() {
+    let urls = "from django.urls import path\napp_name = 'app'\nurlpatterns = [path('', print)]\n\
+                handler404 = 'app.views.not_found'\nprefix = 'app/'\n";
+    let api = "urlpatterns = []\n";
+    let other = "from django.conf import settings\nurlpatterns = []\nprint(settings)\n";
+    let files = [("app/urls.py", urls), ("config/urls/api.py", api), ("app/views.py", other)];
+    let mut found = names(&files);
+    found.sort();
+    assert_eq!(found, ["prefix", "urlpatterns"]);
+}
+
+#[test]
 fn plugin_validation() {
     use condor_python::plugins::parse;
     let ok = |p: &str, s: &str| parse(p, s).map(|_| ()).map_err(|e| e.to_string());

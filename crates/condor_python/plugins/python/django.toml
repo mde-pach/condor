@@ -1,6 +1,6 @@
 [plugin]
 name = "django"
-description = "Model fields, Meta options, framework hooks and options, template tags and signal receivers."
+description = "Models and their fields, Meta options, settings, URLconf names, framework hooks and options, template tags and signal receivers."
 when_imported = ["django"]
 
 # Lists of hooks and options are the public methods and class attributes of
@@ -23,6 +23,14 @@ inherits = ["django.db.models.Model", "django.contrib.gis.db.models.Model", "dja
     "django.contrib.auth.models.PermissionsMixin"]
 attributes = ["USERNAME_FIELD", "REQUIRED_FIELDS", "EMAIL_FIELD"]
 fields = "all"
+
+# Models are used by Django itself even where no code names the class: the
+# ORM, migrations, fixtures, the admin and reverse relations reach them
+# through the app registry.
+[[used]]
+inherits = ["django.db.models.Model", "django.contrib.gis.db.models.Model", "django.contrib.auth.models.AbstractUser",
+    "django.contrib.auth.models.AbstractBaseUser", "django.contrib.auth.base_user.AbstractBaseUser",
+    "django.contrib.auth.models.PermissionsMixin"]
 
 # Model hooks.
 [[used]]
@@ -274,3 +282,11 @@ decorated_by = ["django.dispatch.receiver"]
 [[variables_used]]
 modules = ["settings", "settings.*"]
 names = ["[A-Z]*"]
+
+# URLconfs: Django reads `urlpatterns`, `app_name` and the error handlers by
+# name from the root URLconf (ROOT_URLCONF) and from modules passed to
+# include(). URLconfs are named `urls` (`app/urls.py`) or are modules of a
+# `urls` package (`config/urls/api.py`). Other names there are still reported.
+[[variables_used]]
+modules = ["urls", "urls.*"]
+names = ["urlpatterns", "app_name", "handler400", "handler403", "handler404", "handler500"]

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Django models are used even when no code names them: Django reaches them
+  through its app registry (ORM, migrations, fixtures, admin).
+- Django URLconfs: `urlpatterns`, `app_name` and `handler400/403/404/500` in
+  `urls` modules (`app/urls.py`, `config/urls/api.py`) are used, since Django
+  reads them by name; other names there are still reported.
 - Django settings: upper-case module-level variables of `settings` modules
   (`app/settings.py`, `config/settings/base.py`) are used, since Django reads
   every setting by name; lower-case helpers there are still reported. This
