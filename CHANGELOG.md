@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0
 
 - Django models are used even when no code names them: Django reaches them
   through its app registry (ORM, migrations, fixtures, admin).
