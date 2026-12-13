@@ -51,7 +51,12 @@ $ condor . --only function,class    # only some kinds
 $ condor . --format json            # or sarif
 $ condor . --make-whitelist > whitelist.py
 $ condor query src/app.py           # whole project, findings in one file
+$ condor . --shadow-file app.py old/app.py   # as if app.py held old/app.py
 ```
+
+`--shadow-file` scans the project as it was before a change without copying
+it: give each changed file its old content (an empty file for one the change
+added), then keep the findings that the run without shadows adds.
 
 Exit status: `0` nothing found, `3` dead code found, `1` a file could not be
 parsed, `2` bad options. `condor --help` lists every option. For editors and coding agents, see

@@ -112,8 +112,10 @@ combined with them. (vulture #405)
 
 **I9. `.gitignore`.** When a directory is scanned, paths ignored by
 `.gitignore`, `.git/info/exclude` and `.ignore` files are skipped (virtual
-environments, build output). Files given explicitly are always scanned.
-(vulture #344)
+environments, build output), unless git tracks them: as for git, ignoring
+applies to untracked files only, so a tracked module in a directory named like
+an ignored one (`env/`) is scanned and the names it uses count. Files given
+explicitly are always scanned. (vulture #344)
 
 **I10. Scan without reporting.** `--no-report PATTERNS` (`no_report` in the
 configuration) scans the matching files, so the names they use count, but does
@@ -126,6 +128,15 @@ path (`tests`), one with wildcards must match the whole absolute path
 given kinds: `attribute`, `class`, `function`, `import`, `method`, `property`,
 `variable`, `unreachable_code`, `whitelist_entry`, or their codes (`V103`),
 in any case. (vulture #303)
+
+**I12. Shadow files.** `--shadow-file SOURCE SHADOW` (repeatable, as in mypy)
+reads SHADOW's content in place of SOURCE, a module or the config file;
+reports name SOURCE. A SOURCE that does not exist is scanned when it is a
+`*.py` file under a scanned directory (a deleted file, as it was), and an empty
+SHADOW stands for a file that does not exist (an added one), so the project
+can be scanned as it was before a change without copying it: run once with
+shadows, once without, and compare. A SHADOW that cannot be read exits with
+status 1.
 
 ## Configuration
 

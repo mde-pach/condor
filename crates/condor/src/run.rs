@@ -87,6 +87,24 @@ pub enum ModuleResult {
     Crash(String),
 }
 
+/// The shadowed modules that do not exist on disk but would be scanned if they
+/// did (`*.py` under a scanned directory), in order.
+fn shadowed_absent(config: &Config, cwd: &Path, modules: &[PathBuf]) -> Vec<PathBuf> {
+    let dirs: Vec<PathBuf> =
+        config.paths.iter().map(|p| resolve(Path::new(p), cwd)).filter(|p| p.is_dir()).map(|p| config::normal(&p)).collect();
+    let listed: std::collections::HashSet<PathBuf> = modules.iter().map(|m| config::normal(m)).collect();
+    let mut out: Vec<PathBuf> = config
+        .shadows
+        .iter()
+        .map(|(s, _)| s.clone())
+        .filter(|s| s.extension().is_some_and(|e| e == "py") && !s.exists() && !listed.contains(s))
+        .filter(|s| dirs.iter().any(|d| s.starts_with(d)))
+        .collect();
+    out.sort();
+    out.dedup();
+    out
+}
+
 /// Scan one module; `source` replaces the file's content when given.
 pub fn scan_module(
     lang: &Python,
@@ -142,18 +160,24 @@ pub fn add_module(
     Ok(())
 }
 
-/// Scan `modules` and the bundled whitelists, writing logs to `out`. Returns
-/// the analysis, or the exit code if vulture would have crashed.
+/// Scan `modules` and the bundled whitelists, writing logs to `out`; a module
+/// `shadows` names is read from its shadow. Returns the analysis, or the exit
+/// code if vulture would have crashed.
 pub fn scavenge(
     lang: &Python,
     modules: &[PathBuf],
+    shadows: &[(PathBuf, String)],
     exclude: &PatternSet,
     opts: &ScanOptions,
     analysis: &mut Analysis,
     out: &mut Output,
 ) -> Result<(), i32> {
+    let shadow = |m: &Path| {
+        let m = config::normal(m);
+        shadows.iter().rev().find(|(s, _)| *s == m).map(|(_, t)| t.as_str())
+    };
     let results: Vec<ModuleResult> =
-        modules.par_iter().map(|module| scan_module(lang, module, None, exclude, opts)).collect();
+        modules.par_iter().map(|module| scan_module(lang, module, shadow(module), exclude, opts)).collect();
     for (module, result) in modules.iter().zip(&results) {
         add_module(module, result, opts, analysis, out)?;
     }
@@ -354,13 +378,14 @@ pub fn run(argv: &[String], cwd: &Path, out: &mut Output) -> i32 {
     if let Some(b) = banner {
         out.log(Stream::Stdout, &b);
     }
-    let modules = match discover::get_modules(&config.paths, cwd) {
+    let mut modules = match discover::get_modules(&config.paths, cwd) {
         Ok(m) => m,
         Err(msg) => {
             out.line(Stream::Stderr, &msg);
             return INVALID_INPUT;
         }
     };
+    modules.extend(shadowed_absent(&config, cwd, &modules));
     let python = match load_python(&config, cwd) {
         Ok(p) => p,
         Err(msg) => {
@@ -371,7 +396,7 @@ pub fn run(argv: &[String], cwd: &Path, out: &mut Output) -> i32 {
     let opts = scan_options(&python, &config, cwd);
     let exclude = exclude_patterns(&config.exclude);
     let mut analysis = Analysis::default();
-    if let Err(code) = scavenge(&python, &modules, &exclude, &opts, &mut analysis, out) {
+    if let Err(code) = scavenge(&python, &modules, &config.shadows, &exclude, &opts, &mut analysis, out) {
         return code;
     }
     finish(&python, &mut analysis, &config, cwd);
