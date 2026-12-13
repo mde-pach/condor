@@ -77,6 +77,30 @@ fn i9_gitignore() {
 }
 
 #[test]
+fn i9_tracked_files_are_scanned_even_when_ignored() {
+    // `env/` is ignored, but git tracks `pkg/env/run.py`: it is scanned, so the use it holds counts. An ignored
+    // file git does not track is still skipped.
+    let dir = project(
+        "gitignore_tracked",
+        &[
+            (".gitignore", "env/\n"),
+            ("pkg/provider.py", "class Provider:\n    def details(self):\n        return 1\n"),
+            ("pkg/env/run.py", "from pkg.provider import Provider\nprint(Provider().details())\n"),
+            ("env/lib/dep.py", "def in_venv():\n    pass\n"),
+        ],
+    );
+    let git = |args: &[&str]| {
+        let ok = std::process::Command::new("git").args(args).current_dir(&dir).output().unwrap().status.success();
+        assert!(ok, "git {args:?}");
+    };
+    git(&["init", "-q"]);
+    git(&["add", ".gitignore", "pkg/provider.py"]);
+    git(&["add", "-f", "pkg/env/run.py"]);
+    let (code, out) = condor(&dir, &["."]);
+    assert_eq!((code, out.as_str()), (0, ""));
+}
+
+#[test]
 fn i10_no_report_still_counts_uses() {
     let dir = project(
         "no_report",
@@ -282,4 +306,74 @@ fn missing_working_directory_is_an_error() {
     let out = std::process::Command::new("sh").arg("-c").arg(script).current_dir(&dir).output().unwrap();
     assert_eq!(out.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&out.stderr).contains("current directory"));
+}
+
+#[test]
+fn i12_shadow_files_scan_the_tree_as_it_was() {
+    // Now: b.py no longer calls helper, new.py was added, old.py (which called keep) was deleted, and the config
+    // ignores `ignored`. The shadows give each file as it was.
+    let dir = project(
+        "shadows",
+        &[
+            (
+                "pkg/a.py",
+                "def helper():\n    pass\n\ndef keep():\n    pass\n\ndef ignored():\n    pass\n",
+            ),
+            ("pkg/b.py", "x = 1\nprint(x)\n"),
+            ("pkg/new.py", "def fresh():\n    pass\n"),
+            (
+                "pyproject.toml",
+                "[tool.condor]\nignore_names = [\"ignored\"]\n",
+            ),
+            ("base/b.py", "from pkg.a import helper\nhelper()\n"),
+            ("base/old.py", "from pkg.a import keep\nkeep()\n"),
+            ("base/pyproject.toml", ""),
+            ("base/empty", ""),
+            ("base/z.py", "\n\ndef zzz():\n    pass\n"),
+        ],
+    );
+    let names = |out: &str| -> Vec<String> {
+        let v: serde_json::Value = serde_json::from_str(out).unwrap();
+        let mut n: Vec<String> = v
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| f["name"].as_str().unwrap().to_string())
+            .collect();
+        n.sort();
+        n
+    };
+    let (_, now) = condor(&dir, &["--format", "json", "pkg"]);
+    assert_eq!(names(&now), ["fresh", "helper", "keep"]);
+    let shadows = [
+        "--shadow-file",
+        "pkg/b.py",
+        "base/b.py",
+        "--shadow-file",
+        "pkg/new.py",
+        "base/empty",
+        "--shadow-file",
+        "pkg/old.py",
+        "base/old.py",
+        "--shadow-file",
+        "pyproject.toml",
+        "base/pyproject.toml",
+    ];
+    let (code, before) = condor(
+        &dir,
+        &[&["--format", "json"], &shadows[..], &["pkg"]].concat(),
+    );
+    assert_eq!(code, 3);
+    assert_eq!(names(&before), ["ignored"]);
+    // Reports name the source, not the shadow.
+    let (_, text) = condor(
+        &dir,
+        &["--shadow-file", "pkg/a.py", "base/z.py", "pkg/a.py"],
+    );
+    assert_eq!(text, "pkg/a.py:3: unused function 'zzz' (60% confidence)\n");
+    let (code, _) = condor(
+        &dir,
+        &["--shadow-file", "pkg/b.py", "base/missing.py", "pkg"],
+    );
+    assert_eq!(code, 1);
 }

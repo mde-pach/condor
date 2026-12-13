@@ -17,6 +17,20 @@
   rule with `modules` selects the module-level variables of those modules,
   whether or not they import the library.
 
+## 0.4.0
+
+- `--shadow-file SOURCE SHADOW` (repeatable, as in mypy): read SHADOW in place
+  of SOURCE, a module or the config file. A SOURCE that does not exist is
+  scanned when it is under a scanned directory, and an empty SHADOW stands for
+  a file that does not exist, so a project can be scanned as it was before a
+  change without copying it.
+
+## 0.3.1
+
+- Files git tracks are scanned even when `.gitignore` ignores them, as git
+  itself treats them: a tracked module under a directory named like an ignored
+  one (`env/`) was skipped, so the names it used were reported as unused.
+
 ## 0.3.0
 
 Fixes from an audit of 0.2.0.
