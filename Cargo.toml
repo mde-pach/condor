@@ -13,10 +13,10 @@ repository = "https://github.com/mde-pach/condor"
 condor_core = { path = "crates/condor_core" }
 condor_python = { path = "crates/condor_python" }
 # Pinned exactly: the 0.0.x releases carry no API stability promise.
-ruff_python_parser = "=0.0.20"
-ruff_python_ast = "=0.0.20"
-ruff_text_size = "=0.0.20"
-ruff_source_file = "=0.0.20"
+ruff_python_parser = "=0.0.22"
+ruff_python_ast = "=0.0.22"
+ruff_text_size = "=0.0.22"
+ruff_source_file = "=0.0.22"
 rayon = "1"
 regex = "1"
 encoding_rs = "0.8"
