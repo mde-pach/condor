@@ -3,6 +3,12 @@
   <img alt="condor: its two unused letters o are flagged and removed, leaving cndr" src="https://raw.githubusercontent.com/mde-pach/condor/main/docs/assets/hero-light.svg" width="600">
 </picture>
 
+[![CI](https://github.com/mde-pach/condor/actions/workflows/ci.yml/badge.svg)](https://github.com/mde-pach/condor/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/cndr)](https://pypi.org/project/cndr/)
+![Python](https://img.shields.io/badge/python-3.8%2B-blue)
+![OS](https://img.shields.io/badge/os-linux%20%7C%20windows%20%7C%20macos-blue)
+![License](https://img.shields.io/github/license/mde-pach/condor)
+
 Finds unused Python code: functions nobody calls, classes nobody uses,
 leftover imports and variables, unreachable code. A faster
 [vulture](https://github.com/jendrikseipp/vulture) with fewer false positives.
