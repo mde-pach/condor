@@ -46,7 +46,11 @@ impl Output {
 
     /// A log line (verbose output, configuration banner).
     pub fn log(&mut self, stream: Stream, text: &str) {
-        let stream = if self.logs_to_stderr { Stream::Stderr } else { stream };
+        let stream = if self.logs_to_stderr {
+            Stream::Stderr
+        } else {
+            stream
+        };
         self.line(stream, text);
     }
 
@@ -70,7 +74,13 @@ impl Output {
 pub fn exclude_patterns(exclude: &[String]) -> PatternSet {
     let prepared: Vec<String> = exclude
         .iter()
-        .map(|p| if p.contains(['*', '?', '[']) { p.clone() } else { format!("*{p}*") })
+        .map(|p| {
+            if p.contains(['*', '?', '[']) {
+                p.clone()
+            } else {
+                format!("*{p}*")
+            }
+        })
         .collect();
     PatternSet::new(&prepared)
 }
@@ -90,9 +100,15 @@ pub enum ModuleResult {
 /// The shadowed modules that do not exist on disk but would be scanned if they
 /// did (`*.py` under a scanned directory), in order.
 fn shadowed_absent(config: &Config, cwd: &Path, modules: &[PathBuf]) -> Vec<PathBuf> {
-    let dirs: Vec<PathBuf> =
-        config.paths.iter().map(|p| resolve(Path::new(p), cwd)).filter(|p| p.is_dir()).map(|p| config::normal(&p)).collect();
-    let listed: std::collections::HashSet<PathBuf> = modules.iter().map(|m| config::normal(m)).collect();
+    let dirs: Vec<PathBuf> = config
+        .paths
+        .iter()
+        .map(|p| resolve(Path::new(p), cwd))
+        .filter(|p| p.is_dir())
+        .map(|p| config::normal(&p))
+        .collect();
+    let listed: std::collections::HashSet<PathBuf> =
+        modules.iter().map(|m| config::normal(m)).collect();
     let mut out: Vec<PathBuf> = config
         .shadows
         .iter()
@@ -139,7 +155,11 @@ pub fn add_module(
 ) -> Result<(), i32> {
     let shown = module.display();
     if opts.verbose {
-        let verb = if matches!(result, ModuleResult::Excluded) { "Excluded" } else { "Scanning" };
+        let verb = if matches!(result, ModuleResult::Excluded) {
+            "Excluded"
+        } else {
+            "Scanning"
+        };
         out.log(Stream::Stdout, &format!("{verb}: {shown}"));
     }
     match result {
@@ -149,8 +169,13 @@ pub fn add_module(
             analysis.push(scan.clone());
         }
         ModuleResult::Unreadable => {
-            out.error(&format!("Error: Could not read file {shown} - \nTry to change the encoding to UTF-8."));
-            analysis.push(FileScan { invalid_input: true, ..FileScan::default() });
+            out.error(&format!(
+                "Error: Could not read file {shown} - \nTry to change the encoding to UTF-8."
+            ));
+            analysis.push(FileScan {
+                invalid_input: true,
+                ..FileScan::default()
+            });
         }
         ModuleResult::Crash(err) => {
             out.error(&format!("Error: {shown}: {err}"));
@@ -174,14 +199,22 @@ pub fn scavenge(
 ) -> Result<(), i32> {
     let shadow = |m: &Path| {
         let m = config::normal(m);
-        shadows.iter().rev().find(|(s, _)| *s == m).map(|(_, t)| t.as_str())
+        shadows
+            .iter()
+            .rev()
+            .find(|(s, _)| *s == m)
+            .map(|(_, t)| t.as_str())
     };
-    let results: Vec<ModuleResult> =
-        modules.par_iter().map(|module| scan_module(lang, module, shadow(module), exclude, opts)).collect();
+    let results: Vec<ModuleResult> = modules
+        .par_iter()
+        .map(|module| scan_module(lang, module, shadow(module), exclude, opts))
+        .collect();
     for (module, result) in modules.iter().zip(&results) {
         add_module(module, result, opts, analysis, out)?;
     }
-    add_whitelists(lang, exclude, opts, analysis, out, |path, source| lang.scan(source, Path::new(path), opts));
+    add_whitelists(lang, exclude, opts, analysis, out, |path, source| {
+        lang.scan(source, Path::new(path), opts)
+    });
     Ok(())
 }
 
@@ -222,14 +255,19 @@ pub fn finish(lang: &Python, analysis: &mut Analysis, config: &Config, cwd: &Pat
     for entry in &config.entry_points {
         let mut found = false;
         for scan in &mut analysis.scans {
-            let Some(file) = scan.file.as_deref() else { continue };
+            let Some(file) = scan.file.as_deref() else {
+                continue;
+            };
             if condor_core::paths::module_names(file).contains(&entry.module) {
                 found = true;
                 scan.items.retain(|i| !entry.path.contains(&i.name));
             }
         }
         if !found {
-            analysis.push(FileScan { uses: entry.path.clone(), ..FileScan::default() });
+            analysis.push(FileScan {
+                uses: entry.path.clone(),
+                ..FileScan::default()
+            });
         }
     }
     analysis.check_whitelist_entries(cwd);
@@ -238,13 +276,20 @@ pub fn finish(lang: &Python, analysis: &mut Analysis, config: &Config, cwd: &Pat
 /// The unused code to report, after `--min-confidence`, `--only` and
 /// `--no-report`.
 pub fn select<'a>(analysis: &'a Analysis, config: &Config, cwd: &Path) -> Vec<&'a Item> {
-    let only: Vec<ItemKind> = config.only.iter().filter_map(|k| ItemKind::parse(k)).collect();
+    let only: Vec<ItemKind> = config
+        .only
+        .iter()
+        .filter_map(|k| ItemKind::parse(k))
+        .collect();
     let no_report = exclude_patterns(&config.no_report);
     analysis
         .unused_code(config.min_confidence, config.sort_by_size)
         .into_iter()
         .filter(|i| only.is_empty() || only.contains(&i.kind))
-        .filter(|i| config.no_report.is_empty() || !no_report.matches_normcase(&resolve(&i.file, cwd).to_string_lossy()))
+        .filter(|i| {
+            config.no_report.is_empty()
+                || !no_report.matches_normcase(&resolve(&i.file, cwd).to_string_lossy())
+        })
         .collect()
 }
 
@@ -262,10 +307,16 @@ pub fn report_where(
     keep: impl Fn(&Item) -> bool,
 ) -> i32 {
     if !(0..=100).contains(&config.min_confidence) {
-        out.line(Stream::Stderr, "Error: --min-confidence must be between 0 and 100.");
+        out.line(
+            Stream::Stderr,
+            "Error: --min-confidence must be between 0 and 100.",
+        );
         return INVALID_INPUT;
     }
-    let items: Vec<&Item> = select(analysis, config, cwd).into_iter().filter(|i| keep(i)).collect();
+    let items: Vec<&Item> = select(analysis, config, cwd)
+        .into_iter()
+        .filter(|i| keep(i))
+        .collect();
     match config.format.as_str() {
         "json" => out.line(Stream::Stdout, &crate::output::json(&items, cwd)),
         "sarif" => {
@@ -338,7 +389,10 @@ pub fn load_python(config: &Config, cwd: &Path) -> Result<Python, String> {
             .map_err(|e| format!("Error: invalid plugin {e}"))?;
         let name = plugin.plugin.name.clone();
         if own.contains(&name) {
-            return Err(format!("Error: two plugins are named \"{name}\" ({})", file.display()));
+            return Err(format!(
+                "Error: two plugins are named \"{name}\" ({})",
+                file.display()
+            ));
         }
         python.plugins.retain(|p| p.plugin.name != name);
         own.push(name);
@@ -396,7 +450,15 @@ pub fn run(argv: &[String], cwd: &Path, out: &mut Output) -> i32 {
     let opts = scan_options(&python, &config, cwd);
     let exclude = exclude_patterns(&config.exclude);
     let mut analysis = Analysis::default();
-    if let Err(code) = scavenge(&python, &modules, &config.shadows, &exclude, &opts, &mut analysis, out) {
+    if let Err(code) = scavenge(
+        &python,
+        &modules,
+        &config.shadows,
+        &exclude,
+        &opts,
+        &mut analysis,
+        out,
+    ) {
         return code;
     }
     finish(&python, &mut analysis, &config, cwd);
@@ -416,8 +478,13 @@ const SCAN_STACK: usize = 512 << 20;
 
 /// Entry point of the binary.
 pub fn main() -> i32 {
-    let _ = rayon::ThreadPoolBuilder::new().stack_size(SCAN_STACK).build_global();
-    let argv: Vec<String> = std::env::args_os().skip(1).map(|a| a.to_string_lossy().into_owned()).collect();
+    let _ = rayon::ThreadPoolBuilder::new()
+        .stack_size(SCAN_STACK)
+        .build_global();
+    let argv: Vec<String> = std::env::args_os()
+        .skip(1)
+        .map(|a| a.to_string_lossy().into_owned())
+        .collect();
     // Without a working directory, relative paths have no meaning: vulture
     // fails here too (and "." must never become "/").
     let cwd = match std::env::current_dir() {

@@ -11,11 +11,15 @@ use std::sync::{Arc, LazyLock};
 
 use condor_core::fnmatch::PatternSet;
 use condor_core::paths::{format_path, resolve};
-use condor_core::{ClassFacts, Decorator, FileScan, FunctionFacts, Item, ItemKind, ScanOptions, Stream, WhitelistEntry};
+use condor_core::{
+    ClassFacts, Decorator, FileScan, FunctionFacts, Item, ItemKind, ScanOptions, Stream,
+    WhitelistEntry,
+};
 use regex::Regex;
 use ruff_python_ast::{
-    Comprehension, ExceptHandler, Expr, ExprContext, InterpolatedStringElement, InterpolatedStringElements, Operator,
-    Parameter, Parameters, Pattern, Stmt, StmtIf, TypeParam, TypeParams,
+    Comprehension, ExceptHandler, Expr, ExprContext, InterpolatedStringElement,
+    InterpolatedStringElements, Operator, Parameter, Parameters, Pattern, Stmt, StmtIf, TypeParam,
+    TypeParams,
 };
 use ruff_python_parser::{Mode, ParseOptions, parse_unchecked};
 use ruff_source_file::LineIndex;
@@ -30,8 +34,18 @@ use crate::type_comments;
 
 const DEFAULT_CONFIDENCE: u8 = 60;
 const IGNORED_VARIABLE_NAMES: [&str; 2] = ["object", "self"];
-const PYTEST_FUNCTION_NAMES: [&str; 4] = ["setup_module", "teardown_module", "setup_function", "teardown_function"];
-const PYTEST_METHOD_NAMES: [&str; 4] = ["setup_class", "teardown_class", "setup_method", "teardown_method"];
+const PYTEST_FUNCTION_NAMES: [&str; 4] = [
+    "setup_module",
+    "teardown_module",
+    "setup_function",
+    "teardown_function",
+];
+const PYTEST_METHOD_NAMES: [&str; 4] = [
+    "setup_class",
+    "teardown_class",
+    "setup_method",
+    "teardown_method",
+];
 
 static TEST_FILE_PATTERNS: LazyLock<PatternSet> =
     LazyLock::new(|| PatternSet::new(&["*/test/*", "*/tests/*", "*/test*.py", "*[-_]test.py"]));
@@ -41,7 +55,6 @@ static BRACKETS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\[\w*\]").unwra
 static WHITELIST_ENTRY: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"#\s*unused\s+\w+\s+\((.+):(\d+)\)\s*$").unwrap());
 
-
 fn is_special_name(name: &str) -> bool {
     name.starts_with("__") && name.ends_with("__")
 }
@@ -49,7 +62,11 @@ fn is_special_name(name: &str) -> bool {
 /// The display form of a path in messages (`utils.format_path`).
 fn display(path: &Path, cwd: &Path) -> String {
     let p = format_path(path, cwd);
-    if p.as_os_str().is_empty() { ".".to_string() } else { p.display().to_string() }
+    if p.as_os_str().is_empty() {
+        ".".to_string()
+    } else {
+        p.display().to_string()
+    }
 }
 
 /// Scan one decoded source file (vulture's `Vulture.scan`).
@@ -59,27 +76,39 @@ pub fn scan(source: &str, path: Arc<Path>, opts: &ScanOptions) -> FileScan {
     let shown = display(&path, &opts.cwd);
 
     if source.contains('\0') {
-        out.log.push((Stream::Stderr, format!("{shown}: source code cannot contain null bytes")));
+        out.log.push((
+            Stream::Stderr,
+            format!("{shown}: source code cannot contain null bytes"),
+        ));
         out.invalid_input = true;
         return out;
     }
 
     let source = crate::read::universal_newlines(source.to_string());
-    let options = ParseOptions::from(Mode::Module).with_target_version(ruff_python_ast::PythonVersion::PY314);
+    let options =
+        ParseOptions::from(Mode::Module).with_target_version(ruff_python_ast::PythonVersion::PY314);
     let parsed = parse_unchecked(&source, options);
     let idx = LineIndex::from_source_text(&source);
-    let Some(module) = parsed.syntax().as_module() else { unreachable!("parsed in module mode") };
+    let Some(module) = parsed.syntax().as_module() else {
+        unreachable!("parsed in module mode")
+    };
 
     // The first syntax error. Its wording is ruff's (spec/divergences.md).
     let error = parsed
         .errors()
         .iter()
         .map(|e| (e.location.start(), e.error.to_string()))
-        .chain(parsed.unsupported_syntax_errors().iter().map(|e| (e.range.start(), e.to_string())))
+        .chain(
+            parsed
+                .unsupported_syntax_errors()
+                .iter()
+                .map(|e| (e.range.start(), e.to_string())),
+        )
         .min_by_key(|(off, _)| *off);
     if let Some((offset, msg)) = error {
         let line = idx.line_index(offset).get();
-        out.log.push((Stream::Stderr, format!("{shown}:{line}: {msg}")));
+        out.log
+            .push((Stream::Stderr, format!("{shown}:{line}: {msg}")));
         out.invalid_input = true;
         return out;
     }
@@ -88,7 +117,10 @@ pub fn scan(source: &str, path: Arc<Path>, opts: &ScanOptions) -> FileScan {
     out.file = Some(path.clone());
     let (aliases, modules, star_import) = rules::collect_imports(&module.body);
     out.imports = modules;
-    out.aliases = aliases.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+    out.aliases = aliases
+        .iter()
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect();
     out.aliases.sort_unstable();
     out.star_import = star_import;
     let mut s = Scanner {
@@ -211,7 +243,9 @@ impl<'a> Scanner<'a> {
 
     fn use_name(&mut self, name: &str) {
         if self.opts.verbose {
-            self.out.log.push((Stream::Stdout, format!("use name \"{name}\"")));
+            self.out
+                .log
+                .push((Stream::Stdout, format!("use name \"{name}\"")));
         }
         self.out.uses.push(name.to_string());
     }
@@ -222,11 +256,17 @@ impl<'a> Scanner<'a> {
     /// used.
     fn use_ref(&mut self, name: &str, receiver: Option<&Expr>) {
         let is_self_ref = match receiver {
-            None => self.scopes.iter().any(|s| s.name == name && !s.shadowed && !s.is_method),
+            None => self
+                .scopes
+                .iter()
+                .any(|s| s.name == name && !s.shadowed && !s.is_method),
             Some(Expr::Name(n)) => {
                 let r = n.id.as_str();
                 (r == "self" || r == "cls" || self.scopes.iter().any(|s| s.is_class && s.name == r))
-                    && self.scopes.iter().any(|s| s.is_method && !s.shadowed && s.name == name)
+                    && self
+                        .scopes
+                        .iter()
+                        .any(|s| s.is_method && !s.shadowed && s.name == name)
             }
             Some(_) => false,
         };
@@ -240,7 +280,9 @@ impl<'a> Scanner<'a> {
     // ----- definitions ---------------------------------------------------
 
     fn ignored_by(&self, ignore: Ignore, name: &str) -> bool {
-        let pytest = |names: &[&str]| (names.contains(&name) || name.starts_with("test_")) && self.is_test_file;
+        let pytest = |names: &[&str]| {
+            (names.contains(&name) || name.starts_with("test_")) && self.is_test_file
+        };
         match ignore {
             Ignore::None => false,
             Ignore::Import => self.is_init || name == "*",
@@ -297,16 +339,34 @@ impl<'a> Scanner<'a> {
 
     fn define_variable(&mut self, name: &str, node: &impl Ranged, confidence: u8) -> Option<usize> {
         let (first, last) = (self.start_line(node), self.end_line(node));
-        self.define(ItemKind::Variable, name, first, last, None, confidence, Ignore::Variable)
+        self.define(
+            ItemKind::Variable,
+            name,
+            first,
+            last,
+            None,
+            confidence,
+            Ignore::Variable,
+        )
     }
 
     fn report_unreachable(&mut self, name: &str, first_line: u32, last_line: u32, message: String) {
-        self.define(ItemKind::UnreachableCode, name, first_line, last_line, Some(message), 100, Ignore::None);
+        self.define(
+            ItemKind::UnreachableCode,
+            name,
+            first_line,
+            last_line,
+            Some(message),
+            100,
+            Ignore::None,
+        );
     }
 
     /// A dotted name as written, resolved through the file's imports.
     fn resolve_name(&self, written: &str) -> String {
-        let (first, rest) = written.split_once('.').map_or((written, None), |(f, r)| (f, Some(r)));
+        let (first, rest) = written
+            .split_once('.')
+            .map_or((written, None), |(f, r)| (f, Some(r)));
         match (self.aliases.get(first), rest) {
             (Some(full), Some(rest)) => format!("{full}.{rest}"),
             (Some(full), None) => full.clone(),
@@ -334,7 +394,11 @@ impl<'a> Scanner<'a> {
                 }
                 let written = name.trim_start_matches('@');
                 let first = written.split('.').next().unwrap_or(written);
-                Decorator { name: self.resolve_name(written), keywords, imported: self.aliases.contains_key(first) }
+                Decorator {
+                    name: self.resolve_name(written),
+                    keywords,
+                    imported: self.aliases.contains_key(first),
+                }
             })
             .collect()
     }
@@ -438,14 +502,22 @@ impl<'a> Scanner<'a> {
                 let rest = &stmts[i + 1..];
                 // `raise NotImplementedError` followed by a bare `yield` is how
                 // an abstract method is made a generator.
-                if is_not_implemented(stmt) && !rest.is_empty() && rest.iter().all(|s| is_bare_yield(*s)) {
+                if is_not_implemented(stmt)
+                    && !rest.is_empty()
+                    && rest.iter().all(|s| is_bare_yield(*s))
+                {
                     return false;
                 }
                 if let Some(&next) = stmts.get(i + 1) {
                     let class_name = Self::stmt_class_name(stmt);
                     let first = self.stmt_first_line(next);
                     let last = self.stmt_last_line(*stmts.last().unwrap());
-                    self.report_unreachable(class_name, first, last, format!("unreachable code after '{class_name}'"));
+                    self.report_unreachable(
+                        class_name,
+                        first,
+                        last,
+                        format!("unreachable code after '{class_name}'"),
+                    );
                 }
                 return false;
             }
@@ -460,7 +532,13 @@ impl<'a> Scanner<'a> {
         self.statements_can_fall_through(orelse)
     }
 
-    fn reach_if(&mut self, node: StmtRef<'a>, test: &Expr, body: &'a [Stmt], orelse: &[StmtRef<'a>]) {
+    fn reach_if(
+        &mut self,
+        node: StmtRef<'a>,
+        test: &Expr,
+        body: &'a [Stmt],
+        orelse: &[StmtRef<'a>],
+    ) {
         let body_refs = Self::refs(body);
         let (if_can, else_can);
         if literal::always_false(test) {
@@ -492,10 +570,18 @@ impl<'a> Scanner<'a> {
         if literal::always_false(test) {
             let first = self.start_line(stmt);
             let last = self.end_line(body.last().unwrap());
-            self.report_unreachable("while", first, last, "unsatisfiable 'while' condition".into());
+            self.report_unreachable(
+                "while",
+                first,
+                last,
+                "unsatisfiable 'while' condition".into(),
+            );
         } else if literal::always_true(test) {
             if let (Some(first), Some(last)) = (orelse.first(), orelse.last()) {
-                let (f, l) = (self.stmt_first_line(StmtRef::Stmt(first)), self.end_line(last));
+                let (f, l) = (
+                    self.stmt_first_line(StmtRef::Stmt(first)),
+                    self.end_line(last),
+                );
                 self.report_unreachable("else", f, l, "unreachable 'else' block".into());
             }
             if !body_has_break(body) {
@@ -505,13 +591,21 @@ impl<'a> Scanner<'a> {
         self.statements_can_fall_through(&Self::refs(body));
     }
 
-    fn reach_try(&mut self, stmt: &'a Stmt, body: &'a [Stmt], handlers: &'a [ExceptHandler], orelse: &'a [Stmt]) {
+    fn reach_try(
+        &mut self,
+        stmt: &'a Stmt,
+        body: &'a [Stmt],
+        handlers: &'a [ExceptHandler],
+        orelse: &'a [Stmt],
+    ) {
         let try_can = self.statements_can_fall_through(&Self::refs(body));
-        if !try_can
-            && let (Some(first), Some(last)) = (orelse.first(), orelse.last()) {
-                let (f, l) = (self.stmt_first_line(StmtRef::Stmt(first)), self.end_line(last));
-                self.report_unreachable("else", f, l, "unreachable 'else' block".into());
-            }
+        if !try_can && let (Some(first), Some(last)) = (orelse.first(), orelse.last()) {
+            let (f, l) = (
+                self.stmt_first_line(StmtRef::Stmt(first)),
+                self.end_line(last),
+            );
+            self.report_unreachable("else", f, l, "unreachable 'else' block".into());
+        }
         // `any()` stops at the first handler that can fall through.
         let mut any_except = false;
         for ExceptHandler::ExceptHandler(h) in handlers {
@@ -539,7 +633,9 @@ impl<'a> Scanner<'a> {
     }
 
     fn visit_opt(&mut self, e: Option<&'a Expr>) {
-        if let Some(e) = e { self.visit_expr(e) }
+        if let Some(e) = e {
+            self.visit_expr(e)
+        }
     }
 
     fn visit_stmt(&mut self, stmt: &'a Stmt) {
@@ -563,7 +659,12 @@ impl<'a> Scanner<'a> {
                 let class_body = self.class_body.take();
                 let shadowed = rules::binds_name(&f.body, Some(&f.parameters), f.name.as_str());
                 let is_method = class_body.is_some();
-                self.scopes.push(Scope { name: f.name.to_string(), is_class: false, is_method, shadowed });
+                self.scopes.push(Scope {
+                    name: f.name.to_string(),
+                    is_class: false,
+                    is_method,
+                    shadowed,
+                });
                 self.visit_body(&f.body);
                 self.scopes.pop();
                 self.class_body = class_body;
@@ -575,7 +676,10 @@ impl<'a> Scanner<'a> {
                 self.statements_can_fall_through(&Self::refs(&f.body));
                 self.out.functions[index].item = self.handle_function_def(stmt, f);
                 // Python calls a module's `__getattr__` and `__dir__` (PEP 562).
-                if self.scopes.is_empty() && self.class_body.is_none() && matches!(f.name.as_str(), "__getattr__" | "__dir__") {
+                if self.scopes.is_empty()
+                    && self.class_body.is_none()
+                    && matches!(f.name.as_str(), "__getattr__" | "__dir__")
+                {
                     self.use_name(f.name.as_str());
                 }
             }
@@ -599,10 +703,20 @@ impl<'a> Scanner<'a> {
                 // can refer to it.
                 let class = self.class_body.as_ref().map(|b| b.index);
                 let index = self.out.classes.len();
-                self.out.classes.push(ClassFacts { name: c.name.to_string(), bases, class, ..ClassFacts::default() });
+                self.out.classes.push(ClassFacts {
+                    name: c.name.to_string(),
+                    bases,
+                    class,
+                    ..ClassFacts::default()
+                });
                 let outer = self.class_body.replace(ClassBody { index });
                 let shadowed = rules::binds_name(&c.body, None, c.name.as_str());
-                self.scopes.push(Scope { name: c.name.to_string(), is_class: true, is_method: false, shadowed });
+                self.scopes.push(Scope {
+                    name: c.name.to_string(),
+                    is_class: true,
+                    is_method: false,
+                    shadowed,
+                });
                 self.visit_body(&c.body);
                 self.scopes.pop();
                 self.class_body = outer;
@@ -619,7 +733,11 @@ impl<'a> Scanner<'a> {
             }
             Stmt::Delete(d) => d.targets.iter().for_each(|t| self.visit_expr(t)),
             Stmt::Assign(a) => {
-                let tag = if matches!(&*a.value, Expr::Call(_)) { TAG_CLASS_ATTR_CALL } else { TAG_CLASS_ATTR };
+                let tag = if matches!(&*a.value, Expr::Call(_)) {
+                    TAG_CLASS_ATTR_CALL
+                } else {
+                    TAG_CLASS_ATTR
+                };
                 for t in &a.targets {
                     self.tag_class_attribute(t, tag);
                     self.visit_expr(t);
@@ -709,7 +827,12 @@ impl<'a> Scanner<'a> {
                 let first = self.start_line(stmt);
                 let last = self.end_line(stmt);
                 for alias in &i.names {
-                    self.add_alias(alias.name.as_str(), alias.asname.as_ref().map(|a| a.as_str()), first, last);
+                    self.add_alias(
+                        alias.name.as_str(),
+                        alias.asname.as_ref().map(|a| a.as_str()),
+                        first,
+                        last,
+                    );
                 }
             }
             Stmt::ImportFrom(i) => {
@@ -717,7 +840,12 @@ impl<'a> Scanner<'a> {
                     let first = self.start_line(stmt);
                     let last = self.end_line(stmt);
                     for alias in &i.names {
-                        self.add_alias(alias.name.as_str(), alias.asname.as_ref().map(|a| a.as_str()), first, last);
+                        self.add_alias(
+                            alias.name.as_str(),
+                            alias.asname.as_ref().map(|a| a.as_str()),
+                            first,
+                            last,
+                        );
                     }
                 }
             }
@@ -733,7 +861,9 @@ impl<'a> Scanner<'a> {
     /// The `orelse` of clause `k - 1`: a nested `If` for an `elif`, or the
     /// `else` body.
     fn visit_elif_chain(&mut self, i: &'a StmtIf, k: usize) {
-        let Some(clause) = i.elif_else_clauses.get(k) else { return };
+        let Some(clause) = i.elif_else_clauses.get(k) else {
+            return;
+        };
         match &clause.test {
             Some(test) => {
                 self.visit_expr(test);
@@ -795,7 +925,9 @@ impl<'a> Scanner<'a> {
             None => self.define_variable(p.name.as_str(), p, 100),
         };
         if let Some(owner) = self.param_owner {
-            self.out.functions[owner].params.push((p.name.to_string(), item));
+            self.out.functions[owner]
+                .params
+                .push((p.name.to_string(), item));
         }
     }
 
@@ -884,10 +1016,20 @@ impl<'a> Scanner<'a> {
                 self.visit_expr(&i.orelse);
                 if literal::always_false(&i.test) {
                     let (f, l) = (self.start_line(e), self.end_line(&*i.body));
-                    self.report_unreachable("ternary", f, l, "unsatisfiable 'ternary' condition".into());
+                    self.report_unreachable(
+                        "ternary",
+                        f,
+                        l,
+                        "unsatisfiable 'ternary' condition".into(),
+                    );
                 } else if literal::always_true(&i.test) {
                     let (f, l) = (self.start_line(&*i.orelse), self.end_line(&*i.orelse));
-                    self.report_unreachable("ternary", f, l, "unreachable 'else' expression".into());
+                    self.report_unreachable(
+                        "ternary",
+                        f,
+                        l,
+                        "unreachable 'else' expression".into(),
+                    );
                 }
             }
             Expr::Dict(d) => {
@@ -960,10 +1102,22 @@ impl<'a> Scanner<'a> {
                 match a.ctx {
                     ExprContext::Store => {
                         let (f, l) = (self.start_line(e), self.end_line(e));
-                        self.define(ItemKind::Attribute, a.attr.as_str(), f, l, None, DEFAULT_CONFIDENCE, Ignore::None);
+                        self.define(
+                            ItemKind::Attribute,
+                            a.attr.as_str(),
+                            f,
+                            l,
+                            None,
+                            DEFAULT_CONFIDENCE,
+                            Ignore::None,
+                        );
                     }
                     ExprContext::Load => {
-                        let receiver = if is_super_call(&a.value) { None } else { Some(&*a.value) };
+                        let receiver = if is_super_call(&a.value) {
+                            None
+                        } else {
+                            Some(&*a.value)
+                        };
                         match receiver {
                             None => self.use_name(a.attr.as_str()),
                             Some(r) => self.use_ref(a.attr.as_str(), Some(r)),
@@ -984,7 +1138,9 @@ impl<'a> Scanner<'a> {
                     }
                 }
                 ExprContext::Store => {
-                    let module_level = self.scopes.is_empty() && self.class_body.is_none() && !self.comprehension_target;
+                    let module_level = self.scopes.is_empty()
+                        && self.class_body.is_none()
+                        && !self.comprehension_target;
                     if let Some(i) = self.define_variable(n.id.as_str(), e, DEFAULT_CONFIDENCE)
                         && module_level
                     {
@@ -1008,27 +1164,63 @@ impl<'a> Scanner<'a> {
     fn add_alias(&mut self, full_name: &str, asname: Option<&str>, first: u32, last: u32) {
         // Only the top-level module name is stored ("os.path" -> "os").
         let name = full_name.split('.').next().unwrap_or(full_name);
-        self.define(ItemKind::Import, asname.unwrap_or(name), first, last, None, 90, Ignore::Import);
+        self.define(
+            ItemKind::Import,
+            asname.unwrap_or(name),
+            first,
+            last,
+            None,
+            90,
+            Ignore::Import,
+        );
         if asname.is_some() {
             self.use_name(full_name);
         }
     }
 
     fn decorator_names(&self, decorators: &[ruff_python_ast::Decorator]) -> Vec<String> {
-        decorators.iter().map(|d| decorator_name(&d.expression)).collect()
+        decorators
+            .iter()
+            .map(|d| decorator_name(&d.expression))
+            .collect()
     }
 
-    fn handle_class_def(&mut self, stmt: &Stmt, c: &ruff_python_ast::StmtClassDef) -> Option<usize> {
+    fn handle_class_def(
+        &mut self,
+        stmt: &Stmt,
+        c: &ruff_python_ast::StmtClassDef,
+    ) -> Option<usize> {
         let names = self.decorator_names(&c.decorator_list);
-        if names.iter().any(|n| self.opts.ignore_decorators.matches_case(n)) {
-            self.log(format!("Ignoring class \"{}\" (decorator whitelisted)", c.name));
+        if names
+            .iter()
+            .any(|n| self.opts.ignore_decorators.matches_case(n))
+        {
+            self.log(format!(
+                "Ignoring class \"{}\" (decorator whitelisted)",
+                c.name
+            ));
             return None;
         }
-        let (first, last) = (self.stmt_first_line(StmtRef::Stmt(stmt)), self.end_line(stmt));
-        self.define(ItemKind::Class, c.name.as_str(), first, last, None, DEFAULT_CONFIDENCE, Ignore::Class)
+        let (first, last) = (
+            self.stmt_first_line(StmtRef::Stmt(stmt)),
+            self.end_line(stmt),
+        );
+        self.define(
+            ItemKind::Class,
+            c.name.as_str(),
+            first,
+            last,
+            None,
+            DEFAULT_CONFIDENCE,
+            Ignore::Class,
+        )
     }
 
-    fn handle_function_def(&mut self, stmt: &Stmt, f: &ruff_python_ast::StmtFunctionDef) -> Option<usize> {
+    fn handle_function_def(
+        &mut self,
+        stmt: &Stmt,
+        f: &ruff_python_ast::StmtFunctionDef,
+    ) -> Option<usize> {
         let names = self.decorator_names(&f.decorator_list);
         let first_arg = f.parameters.args.first().map(|a| a.parameter.name.as_str());
         let has = |d: &str| names.iter().any(|n| n == d);
@@ -1039,8 +1231,15 @@ impl<'a> Scanner<'a> {
         } else {
             ItemKind::Function
         };
-        if names.iter().any(|n| self.opts.ignore_decorators.matches_case(n)) {
-            self.log(format!("Ignoring {} \"{}\" (decorator whitelisted)", kind.as_str(), f.name));
+        if names
+            .iter()
+            .any(|n| self.opts.ignore_decorators.matches_case(n))
+        {
+            self.log(format!(
+                "Ignoring {} \"{}\" (decorator whitelisted)",
+                kind.as_str(),
+                f.name
+            ));
             return None;
         }
         let ignore = match kind {
@@ -1048,12 +1247,26 @@ impl<'a> Scanner<'a> {
             ItemKind::Function => Ignore::Function,
             _ => Ignore::None,
         };
-        let (first, last) = (self.stmt_first_line(StmtRef::Stmt(stmt)), self.end_line(stmt));
-        self.define(kind, f.name.as_str(), first, last, None, DEFAULT_CONFIDENCE, ignore)
+        let (first, last) = (
+            self.stmt_first_line(StmtRef::Stmt(stmt)),
+            self.end_line(stmt),
+        );
+        self.define(
+            kind,
+            f.name.as_str(),
+            first,
+            last,
+            None,
+            DEFAULT_CONFIDENCE,
+            ignore,
+        )
     }
 
     fn handle_assign(&mut self, a: &ruff_python_ast::StmtAssign) {
-        let assigns_all = a.targets.iter().any(|t| matches!(t, Expr::Name(n) if n.id.as_str() == "__all__"));
+        let assigns_all = a
+            .targets
+            .iter()
+            .any(|t| matches!(t, Expr::Name(n) if n.id.as_str() == "__all__"));
         let elts = match &*a.value {
             Expr::List(l) => &l.elts,
             Expr::Tuple(t) => &t.elts,
@@ -1072,11 +1285,13 @@ impl<'a> Scanner<'a> {
     /// its verbose logging.
     fn handle_bin_op(&mut self, b: &ruff_python_ast::ExprBinOp) {
         if let Expr::StringLiteral(s) = &*b.left
-            && b.op == Operator::Mod && is_locals_call(&b.right) {
-                for caps in PERCENT_FORMAT.captures_iter(s.value.to_str()) {
-                    self.out.uses.push(caps[1].to_string());
-                }
+            && b.op == Operator::Mod
+            && is_locals_call(&b.right)
+        {
+            for caps in PERCENT_FORMAT.captures_iter(s.value.to_str()) {
+                self.out.uses.push(caps[1].to_string());
             }
+        }
     }
 
     fn handle_call(&mut self, c: &ruff_python_ast::ExprCall) {
@@ -1085,28 +1300,38 @@ impl<'a> Scanner<'a> {
         // `@pytest.mark.usefixtures("db")` (from plugins).
         if !self.opts.call_hints.is_empty()
             && let Some(callee) = dotted_name(&c.func)
-                && self.opts.call_hints.matches_case(&self.resolve_name(&callee)) {
-                    for arg in &c.arguments.args {
-                        if let Expr::StringLiteral(s) = arg {
-                            self.out.requested.push(s.value.to_str().to_string());
-                        }
-                    }
+            && self
+                .opts
+                .call_hints
+                .matches_case(&self.resolve_name(&callee))
+        {
+            for arg in &c.arguments.args {
+                if let Expr::StringLiteral(s) = arg {
+                    self.out.requested.push(s.value.to_str().to_string());
                 }
+            }
+        }
         if let Expr::Name(n) = &*c.func {
             let id = n.id.as_str();
             if ((id == "getattr" && (2..=3).contains(&nargs)) || (id == "hasattr" && nargs == 2))
-                && let Expr::StringLiteral(s) = &c.arguments.args[1] {
-                    self.use_name(s.value.to_str());
-                }
+                && let Expr::StringLiteral(s) = &c.arguments.args[1]
+            {
+                self.use_name(s.value.to_str());
+            }
         }
         // `"{my_var}".format(**locals())`.
         if let Expr::Attribute(a) = &*c.func
-            && let Expr::StringLiteral(s) = &*a.value {
-                let has_locals = c.arguments.keywords.iter().any(|k| k.arg.is_none() && is_locals_call(&k.value));
-                if a.attr.as_str() == "format" && has_locals {
-                    self.handle_new_format_string(s.value.to_str());
-                }
+            && let Expr::StringLiteral(s) = &*a.value
+        {
+            let has_locals = c
+                .arguments
+                .keywords
+                .iter()
+                .any(|k| k.arg.is_none() && is_locals_call(&k.value));
+            if a.attr.as_str() == "format" && has_locals {
+                self.handle_new_format_string(s.value.to_str());
             }
+        }
     }
 
     /// Tag a name assigned directly in a class body, for the declarative
@@ -1114,14 +1339,24 @@ impl<'a> Scanner<'a> {
     /// `ClassVar`, `ClassVar[int]`, `typing.ClassVar[int]` or `"ClassVar[int]"`.
     fn is_class_var(&self, annotation: &Expr) -> bool {
         let written = match annotation {
-            Expr::StringLiteral(s) => s.value.to_str().split('[').next().unwrap_or_default().trim().to_string(),
+            Expr::StringLiteral(s) => s
+                .value
+                .to_str()
+                .split('[')
+                .next()
+                .unwrap_or_default()
+                .trim()
+                .to_string(),
             _ => match dotted_name(annotation) {
                 Some(name) => name,
                 None => return false,
             },
         };
         let name = self.resolve_name(&written);
-        matches!(name.as_str(), "ClassVar" | "typing.ClassVar" | "typing_extensions.ClassVar")
+        matches!(
+            name.as_str(),
+            "ClassVar" | "typing.ClassVar" | "typing_extensions.ClassVar"
+        )
     }
 
     fn tag_class_attribute(&mut self, target: &Expr, tag: u8) {
@@ -1134,13 +1369,23 @@ impl<'a> Scanner<'a> {
     fn record_whitelist_entry(&mut self, stmt: &Stmt, value: &Expr) {
         let name = match value {
             Expr::Name(n) => n.id.as_str(),
-            Expr::Attribute(a) if matches!(&*a.value, Expr::Name(n) if n.id.as_str() == "_") => a.attr.as_str(),
+            Expr::Attribute(a) if matches!(&*a.value, Expr::Name(n) if n.id.as_str() == "_") => {
+                a.attr.as_str()
+            }
             _ => return,
         };
         let end = stmt.end().to_usize();
-        let line_end = self.source[end..].find('\n').map_or(self.source.len(), |p| end + p);
-        let Some(caps) = WHITELIST_ENTRY.captures(&self.source[end..line_end]) else { return };
-        let entry = WhitelistEntry { name: name.to_string(), path: caps[1].to_string(), line: self.start_line(stmt) };
+        let line_end = self.source[end..]
+            .find('\n')
+            .map_or(self.source.len(), |p| end + p);
+        let Some(caps) = WHITELIST_ENTRY.captures(&self.source[end..line_end]) else {
+            return;
+        };
+        let entry = WhitelistEntry {
+            name: name.to_string(),
+            path: caps[1].to_string(),
+            line: self.start_line(stmt),
+        };
         self.out.whitelist_entries.push(entry);
     }
 
@@ -1152,7 +1397,11 @@ impl<'a> Scanner<'a> {
             for var in stripped.split('.') {
                 // `re.match(r"[a-zA-Z_][a-zA-Z0-9_]*", name)`: only the first
                 // character matters.
-                if var.chars().next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_') {
+                if var
+                    .chars()
+                    .next()
+                    .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+                {
                     self.use_name(var);
                 }
             }
@@ -1177,7 +1426,9 @@ fn is_stub_body(body: &[Stmt]) -> bool {
 
 /// `raise NotImplementedError` or `raise NotImplementedError(...)`.
 fn is_not_implemented(s: StmtRef) -> bool {
-    let StmtRef::Stmt(Stmt::Raise(r)) = s else { return false };
+    let StmtRef::Stmt(Stmt::Raise(r)) = s else {
+        return false;
+    };
     r.exc.as_deref().is_some_and(|e| {
         let e = match e {
             Expr::Call(c) => &*c.func,
@@ -1250,12 +1501,16 @@ fn stmt_has_break(stmt: &Stmt) -> bool {
         // but also handlers and match cases, whose bodies are lists too.
         Stmt::If(i) => {
             body_has_break(&i.body)
-                || i.elif_else_clauses.first().is_some_and(|_| elif_has_break(i, 0))
+                || i.elif_else_clauses
+                    .first()
+                    .is_some_and(|_| elif_has_break(i, 0))
         }
         Stmt::With(w) => body_has_break(&w.body),
         Stmt::Try(t) => {
             body_has_break(&t.body)
-                || t.handlers.iter().any(|ExceptHandler::ExceptHandler(h)| body_has_break(&h.body))
+                || t.handlers
+                    .iter()
+                    .any(|ExceptHandler::ExceptHandler(h)| body_has_break(&h.body))
                 || body_has_break(&t.orelse)
                 || body_has_break(&t.finalbody)
         }
@@ -1265,7 +1520,9 @@ fn stmt_has_break(stmt: &Stmt) -> bool {
 }
 
 fn elif_has_break(i: &StmtIf, k: usize) -> bool {
-    let Some(clause) = i.elif_else_clauses.get(k) else { return false };
+    let Some(clause) = i.elif_else_clauses.get(k) else {
+        return false;
+    };
     body_has_break(&clause.body) || (clause.test.is_some() && elif_has_break(i, k + 1))
 }
 
@@ -1273,5 +1530,7 @@ pub use ruff_python_ast::Expr as PyExpr;
 
 /// Parse a standalone expression (used by the test bridge).
 pub fn parse_expression(src: &str) -> Option<Expr> {
-    ruff_python_parser::parse_expression(src).ok().map(|p| *p.into_syntax().body)
+    ruff_python_parser::parse_expression(src)
+        .ok()
+        .map(|p| *p.into_syntax().body)
 }

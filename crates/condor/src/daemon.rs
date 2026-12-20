@@ -67,7 +67,11 @@ pub fn socket_path(cwd: &Path) -> Option<PathBuf> {
     // A rebuilt or reinstalled executable gets its own daemon.
     let exe = std::env::current_exe().ok()?;
     let built = std::fs::metadata(&exe).ok()?.modified().ok()?;
-    let built = built.duration_since(std::time::UNIX_EPOCH).ok()?.as_nanos().to_le_bytes();
+    let built = built
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?
+        .as_nanos()
+        .to_le_bytes();
     let key = fnv1a(&[
         exe.as_os_str().as_encoded_bytes(),
         &built,
@@ -79,13 +83,20 @@ pub fn socket_path(cwd: &Path) -> Option<PathBuf> {
 }
 
 fn idle_timeout() -> Duration {
-    std::env::var("CONDOR_DAEMON_IDLE").ok().and_then(|s| s.parse().ok()).map_or(IDLE, Duration::from_secs)
+    std::env::var("CONDOR_DAEMON_IDLE")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .map_or(IDLE, Duration::from_secs)
 }
 
 /// Send one request and read the answer.
 fn request(stream: UnixStream, body: &Value) -> Option<Value> {
-    stream.set_write_timeout(Some(Duration::from_secs(5))).ok()?;
-    stream.set_read_timeout(Some(Duration::from_secs(600))).ok()?;
+    stream
+        .set_write_timeout(Some(Duration::from_secs(5)))
+        .ok()?;
+    stream
+        .set_read_timeout(Some(Duration::from_secs(600)))
+        .ok()?;
     let mut writer = &stream;
     writer.write_all(format!("{body}\n").as_bytes()).ok()?;
     let mut line = String::new();
@@ -123,8 +134,10 @@ pub fn ask(argv: &[String], cwd: &Path, out: &mut Output) -> Option<i32> {
     };
     let answer = request(stream, &json!({ "argv": argv }))?;
     let code = i32::try_from(answer.get("code")?.as_i64()?).ok()?;
-    out.stdout.extend_from_slice(answer.get("stdout")?.as_str()?.as_bytes());
-    out.stderr.extend_from_slice(answer.get("stderr")?.as_str()?.as_bytes());
+    out.stdout
+        .extend_from_slice(answer.get("stdout")?.as_str()?.as_bytes());
+    out.stderr
+        .extend_from_slice(answer.get("stderr")?.as_str()?.as_bytes());
     Some(code)
 }
 
@@ -198,7 +211,9 @@ fn serve(stream: &UnixStream, engines: &mut Engines, cwd: &Path) -> bool {
     if BufReader::new(stream).read_line(&mut line).is_err() {
         return false;
     }
-    let Ok(body) = serde_json::from_str::<Value>(&line) else { return false };
+    let Ok(body) = serde_json::from_str::<Value>(&line) else {
+        return false;
+    };
     if body.get("op").and_then(Value::as_str) == Some("shutdown") {
         let mut writer = stream;
         let _ = writer.write_all(b"{}\n");
@@ -207,7 +222,11 @@ fn serve(stream: &UnixStream, engines: &mut Engines, cwd: &Path) -> bool {
     let argv: Vec<String> = body
         .get("argv")
         .and_then(Value::as_array)
-        .map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect())
+        .map(|a| {
+            a.iter()
+                .filter_map(|v| v.as_str().map(String::from))
+                .collect()
+        })
         .unwrap_or_default();
     let mut out = Output::default();
     let code = engines.query(&argv, cwd, &mut out);

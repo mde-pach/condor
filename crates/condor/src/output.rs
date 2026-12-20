@@ -49,8 +49,16 @@ fn encode_path(path: &str) -> String {
 /// drive letters.
 fn uri_path(path: &Path) -> String {
     let text = path.to_string_lossy();
-    let text = if cfg!(windows) { text.replace('\\', "/") } else { text.into_owned() };
-    let text = if text.starts_with('/') { text } else { format!("/{text}") };
+    let text = if cfg!(windows) {
+        text.replace('\\', "/")
+    } else {
+        text.into_owned()
+    };
+    let text = if text.starts_with('/') {
+        text
+    } else {
+        format!("/{text}")
+    };
     encode_path(&text)
 }
 
@@ -60,7 +68,11 @@ fn artifact_location(item: &Item, cwd: &Path) -> Value {
     match item.file.strip_prefix(cwd) {
         Ok(rel) if item.file.is_absolute() => {
             let rel = rel.to_string_lossy();
-            let rel = if cfg!(windows) { rel.replace('\\', "/") } else { rel.into_owned() };
+            let rel = if cfg!(windows) {
+                rel.replace('\\', "/")
+            } else {
+                rel.into_owned()
+            };
             json!({"uri": encode_path(&rel), "uriBaseId": "%SRCROOT%"})
         }
         _ => json!({"uri": format!("file://{}", uri_path(&item.file))}),

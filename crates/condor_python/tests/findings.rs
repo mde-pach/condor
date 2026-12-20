@@ -24,23 +24,39 @@ fn findings(files: &[(&str, &str)]) -> Vec<(String, String, u32, u8)> {
     analysis
         .unused_code(0, false)
         .into_iter()
-        .map(|i| (i.kind.as_str().to_string(), i.name.clone(), i.first_line, i.confidence))
+        .map(|i| {
+            (
+                i.kind.as_str().to_string(),
+                i.name.clone(),
+                i.first_line,
+                i.confidence,
+            )
+        })
         .collect()
 }
 
 fn names(files: &[(&str, &str)]) -> Vec<String> {
-    findings(files).into_iter().map(|(_, name, _, _)| name).collect()
+    findings(files)
+        .into_iter()
+        .map(|(_, name, _, _)| name)
+        .collect()
 }
 
 #[test]
 fn unused_helper_is_reported() {
     let code = "def useful_load():\n    return 1\n\ndef main():\n    return 2\n\nmain()\n";
-    assert_eq!(findings(&[("app.py", code)]), vec![("function".into(), "useful_load".into(), 1, 60)]);
+    assert_eq!(
+        findings(&[("app.py", code)]),
+        vec![("function".into(), "useful_load".into(), 1, 60)]
+    );
 }
 
 #[test]
 fn use_in_another_file_counts() {
-    let files = [("a.py", "def helper():\n    pass\n"), ("b.py", "from a import helper\nhelper()\n")];
+    let files = [
+        ("a.py", "def helper():\n    pass\n"),
+        ("b.py", "from a import helper\nhelper()\n"),
+    ];
     assert_eq!(names(&files), Vec::<String>::new());
 }
 
@@ -85,7 +101,10 @@ fn noqa_suppresses_findings() {
 #[test]
 fn constant_conditions() {
     let code = "def f(x):\n    if False:\n        x()\n    while 0:\n        x()\n    return 1 if True else 2\nf(1)\n";
-    let messages: Vec<String> = findings(&[("m.py", code)]).into_iter().map(|(_, n, l, _)| format!("{n}:{l}")).collect();
+    let messages: Vec<String> = findings(&[("m.py", code)])
+        .into_iter()
+        .map(|(_, n, l, _)| format!("{n}:{l}"))
+        .collect();
     assert_eq!(messages, vec!["if:2", "while:4", "ternary:6"]);
 }
 
@@ -134,7 +153,10 @@ def placeholder(arg):
 
 for o in (Logger, Child): o.log, o.run, o.hook, o.get
 ";
-    assert_eq!(names(&[("m.py", code)]), vec!["placeholder".to_string(), "arg".to_string()]);
+    assert_eq!(
+        names(&[("m.py", code)]),
+        vec!["placeholder".to_string(), "arg".to_string()]
+    );
 }
 
 #[test]
@@ -163,14 +185,23 @@ class Plain:
 
 print(User, Admin, Movie, Color, Plain)
 ";
-    assert_eq!(names(&[("m.py", code)]), vec!["CONSTANT".to_string(), "field".to_string()]);
+    assert_eq!(
+        names(&[("m.py", code)]),
+        vec!["CONSTANT".to_string(), "field".to_string()]
+    );
 }
 
 #[test]
 fn i2_subclasses_across_files() {
     let files = [
-        ("models.py", "from pydantic import BaseModel\nclass Base(BaseModel):\n    id: int\n"),
-        ("user.py", "from models import Base\nclass User(Base):\n    email: str\nprint(User)\n"),
+        (
+            "models.py",
+            "from pydantic import BaseModel\nclass Base(BaseModel):\n    id: int\n",
+        ),
+        (
+            "user.py",
+            "from models import Base\nclass User(Base):\n    email: str\nprint(User)\n",
+        ),
     ];
     assert_eq!(names(&files), Vec::<String>::new());
 }
@@ -183,7 +214,10 @@ fn i3_pytest_fixtures() {
             "import pytest\n\n@pytest.fixture\ndef db():\n    return 1\n\n@pytest.fixture(name='client')\ndef make_client(db):\n    return db\n\n\
              @pytest.fixture(autouse=True)\ndef reset():\n    pass\n\n@pytest.fixture\ndef unused_fixture():\n    pass\n",
         ),
-        ("tests/test_app.py", "def test_x(client, tmp_path):\n    pass\n"),
+        (
+            "tests/test_app.py",
+            "def test_x(client, tmp_path):\n    pass\n",
+        ),
     ];
     assert_eq!(names(&files), vec!["unused_fixture".to_string()]);
 }
@@ -229,7 +263,13 @@ Query().resolve_user
     // inside method `resolve_user`, the bare name is the module function.
     assert_eq!(
         names(&[("m.py", code)]),
-        vec!["walk".to_string(), "Tree".to_string(), "visit".to_string(), "build".to_string(), "cls".to_string()]
+        vec![
+            "walk".to_string(),
+            "Tree".to_string(),
+            "visit".to_string(),
+            "build".to_string(),
+            "cls".to_string()
+        ]
     );
 }
 
@@ -238,19 +278,48 @@ fn i7_stale_whitelist_entries() {
     let files = [
         ("pkg/a.py", "def renamed():\n    pass\nrenamed()\n"),
         ("pkg/b.py", "def zeta():\n    pass\n"),
-        ("whitelist.py", "zeta  # unused function (pkg/a.py:1)\nrenamed  # unused function (pkg/a.py:1)\n"),
+        (
+            "whitelist.py",
+            "zeta  # unused function (pkg/a.py:1)\nrenamed  # unused function (pkg/a.py:1)\n",
+        ),
     ];
     let found = findings(&files);
-    assert!(found.contains(&("function".into(), "zeta".into(), 1, 60)), "{found:?}");
-    assert!(found.contains(&("whitelist_entry".into(), "zeta".into(), 1, 100)), "{found:?}");
+    assert!(
+        found.contains(&("function".into(), "zeta".into(), 1, 60)),
+        "{found:?}"
+    );
+    assert!(
+        found.contains(&("whitelist_entry".into(), "zeta".into(), 1, 100)),
+        "{found:?}"
+    );
     assert_eq!(found.len(), 2, "{found:?}");
 }
 
 #[test]
 fn bundled_plugins_are_valid() {
-    let names: Vec<String> = condor_python::Python::bundled().plugins.into_iter().map(|p| p.plugin.name).collect();
-    for expected in ["abc", "dataclasses", "enum", "typing", "pytest", "pydantic", "attrs", "django", "celery", "flask", "fastapi", "click"] {
-        assert!(names.iter().any(|n| n == expected), "{expected} missing from {names:?}");
+    let names: Vec<String> = condor_python::Python::bundled()
+        .plugins
+        .into_iter()
+        .map(|p| p.plugin.name)
+        .collect();
+    for expected in [
+        "abc",
+        "dataclasses",
+        "enum",
+        "typing",
+        "pytest",
+        "pydantic",
+        "attrs",
+        "django",
+        "celery",
+        "flask",
+        "fastapi",
+        "click",
+    ] {
+        assert!(
+            names.iter().any(|n| n == expected),
+            "{expected} missing from {names:?}"
+        );
     }
 }
 
@@ -259,8 +328,14 @@ fn plugins_resolve_imports() {
     // `pd.BaseModel` resolves to `pydantic.BaseModel`; a local `BaseModel`
     // in a project that does not import pydantic is not a model.
     let files = [
-        ("a.py", "import pydantic as pd\nclass A(pd.BaseModel):\n    x: int\nprint(A)\n"),
-        ("b.py", "class BaseModel:\n    pass\nclass B(BaseModel):\n    y: int\nprint(B)\n"),
+        (
+            "a.py",
+            "import pydantic as pd\nclass A(pd.BaseModel):\n    x: int\nprint(A)\n",
+        ),
+        (
+            "b.py",
+            "class BaseModel:\n    pass\nclass B(BaseModel):\n    y: int\nprint(B)\n",
+        ),
     ];
     assert_eq!(names(&files), vec!["y".to_string()]);
 }
@@ -268,8 +343,14 @@ fn plugins_resolve_imports() {
 #[test]
 fn framework_entry_points() {
     let files = [
-        ("api.py", "from fastapi import FastAPI\napp = FastAPI()\n\n@app.get('/')\ndef index():\n    pass\n\ndef helper():\n    pass\n"),
-        ("cli.py", "import click\n\n@click.group()\ndef cli():\n    pass\n\n@cli.command()\ndef run():\n    pass\n"),
+        (
+            "api.py",
+            "from fastapi import FastAPI\napp = FastAPI()\n\n@app.get('/')\ndef index():\n    pass\n\ndef helper():\n    pass\n",
+        ),
+        (
+            "cli.py",
+            "import click\n\n@click.group()\ndef cli():\n    pass\n\n@cli.command()\ndef run():\n    pass\n",
+        ),
     ];
     assert_eq!(names(&files), vec!["helper".to_string()]);
 }
@@ -280,19 +361,30 @@ fn framework_entry_points() {
 fn whitelist_entries_for_names_still_defined_are_not_stale() {
     let app = "from enum import Enum\nclass Color(Enum):\n    RED = 1\ndef handler(event):\n    \"\"\"cb\"\"\"\nimport os  # noqa\nprint(Color, handler)\n";
     let whitelist = "RED  # unused variable (app.py:3)\nevent  # unused variable (app.py:4)\nos  # unused import (app.py:6)\ngone  # unused function (app.py:7)\n";
-    assert_eq!(names(&[("app.py", app), ("whitelist.py", whitelist)]), ["gone"]);
+    assert_eq!(
+        names(&[("app.py", app), ("whitelist.py", whitelist)]),
+        ["gone"]
+    );
 }
 
 #[test]
 fn plugins_tell_same_named_classes_apart() {
     let model = "from enum import Enum\nclass Status(Enum):\n    OK = 1\n";
     let other = "class Status:\n    DEAD_CONSTANT = 5\n    def __init__(self): pass\nStatus()\n";
-    assert_eq!(names(&[("a.py", model), ("b.py", other)]), ["DEAD_CONSTANT"]);
+    assert_eq!(
+        names(&[("a.py", model), ("b.py", other)]),
+        ["DEAD_CONSTANT"]
+    );
     // A base imported from a project module resolves to that module's class.
     let models = "import pydantic as pd\nclass Base(pd.BaseModel):\n    x: int\n";
     let user = "from pkg.models import Base\nclass User(Base):\n    name: int\n";
-    let unrelated = "class Base:\n    pass\nclass NotModel(Base):\n    should_report: int\nNotModel()\n";
-    let found = names(&[("pkg/models.py", models), ("pkg/user.py", user), ("other/collide.py", unrelated)]);
+    let unrelated =
+        "class Base:\n    pass\nclass NotModel(Base):\n    should_report: int\nNotModel()\n";
+    let found = names(&[
+        ("pkg/models.py", models),
+        ("pkg/user.py", user),
+        ("other/collide.py", unrelated),
+    ]);
     assert_eq!(found, ["should_report", "User"]);
 }
 
@@ -300,7 +392,10 @@ fn plugins_tell_same_named_classes_apart() {
 fn relative_bases_resolve() {
     let base = "from pydantic import BaseModel\nclass Base(BaseModel):\n    pass\n";
     let model = "from .base import Base\nclass Item(Base):\n    price: int\nItem()\n";
-    assert_eq!(names(&[("pkg/base.py", base), ("pkg/item.py", model)]), Vec::<String>::new());
+    assert_eq!(
+        names(&[("pkg/base.py", base), ("pkg/item.py", model)]),
+        Vec::<String>::new()
+    );
 }
 
 #[test]
@@ -308,13 +403,19 @@ fn decorator_patterns_apply_where_the_framework_is_used() {
     let web = "import flask\napp = flask.Flask(__name__)\n@app.route('/')\ndef index(): pass\n";
     let util = "class R:\n    def delete(self, f): return f\nregistry = R()\n@registry.delete\ndef dead_handler(): pass\n";
     let views = "from web import app\n@app.get('/x')\ndef imported_app_view(): pass\n";
-    assert_eq!(names(&[("web.py", web), ("util.py", util), ("views.py", views)]), ["dead_handler"]);
+    assert_eq!(
+        names(&[("web.py", web), ("util.py", util), ("views.py", views)]),
+        ["dead_handler"]
+    );
 }
 
 #[test]
 fn only_not_implemented_makes_a_generator_stub() {
     let code = "def empty():\n    return\n    yield\n\ndef stub():\n    raise NotImplementedError\n    yield\nprint(empty, stub)\n";
-    assert_eq!(findings(&[("g.py", code)]), vec![("unreachable_code".into(), "return".into(), 3, 100)]);
+    assert_eq!(
+        findings(&[("g.py", code)]),
+        vec![("unreachable_code".into(), "return".into(), 3, 100)]
+    );
 }
 
 #[test]
@@ -348,21 +449,34 @@ fn django_settings_are_used() {
     // locals, class attributes and comprehension variables there are not.
     let mut found = names(&files);
     found.sort();
-    assert_eq!(found, ["LOCAL", "MAX_ITEMS", "MAX_ITEMS", "N", "OPTION", "helper"]);
+    assert_eq!(
+        found,
+        ["LOCAL", "MAX_ITEMS", "MAX_ITEMS", "N", "OPTION", "helper"]
+    );
 }
 
 #[test]
 fn settings_modules_need_the_project_to_use_django() {
     let settings = "TIMEOUT = 30\n";
-    assert_eq!(names(&[("app/settings.py", settings), ("app/main.py", "import os\nprint(os)\n")]), ["TIMEOUT"]);
+    assert_eq!(
+        names(&[
+            ("app/settings.py", settings),
+            ("app/main.py", "import os\nprint(os)\n")
+        ]),
+        ["TIMEOUT"]
+    );
 }
 
 #[test]
 fn settings_modules_are_named_within_the_project() {
     // The project lives in a directory named `settings`: its modules are not
     // `settings.*`.
-    let models = "from django.db import models\nclass Order(models.Model):\n    pass\nprint(Order)\n";
-    let files = [("settings/app/models.py", models), ("settings/app/constants.py", "MAX_ITEMS = 10\n")];
+    let models =
+        "from django.db import models\nclass Order(models.Model):\n    pass\nprint(Order)\n";
+    let files = [
+        ("settings/app/models.py", models),
+        ("settings/app/constants.py", "MAX_ITEMS = 10\n"),
+    ];
     assert_eq!(names(&files), ["MAX_ITEMS"]);
 }
 
@@ -384,7 +498,11 @@ fn django_urlconf_names_are_used() {
                 handler404 = 'app.views.not_found'\nprefix = 'app/'\n";
     let api = "urlpatterns = []\n";
     let other = "from django.conf import settings\nurlpatterns = []\nprint(settings)\n";
-    let files = [("app/urls.py", urls), ("config/urls/api.py", api), ("app/views.py", other)];
+    let files = [
+        ("app/urls.py", urls),
+        ("config/urls/api.py", api),
+        ("app/views.py", other),
+    ];
     let mut found = names(&files);
     found.sort();
     assert_eq!(found, ["prefix", "urlpatterns"]);
@@ -394,14 +512,56 @@ fn django_urlconf_names_are_used() {
 fn plugin_validation() {
     use condor_python::plugins::parse;
     let ok = |p: &str, s: &str| parse(p, s).map(|_| ()).map_err(|e| e.to_string());
-    assert!(ok("p.json", r#"{"$schema": "x", "plugin": {"name": "p"}, "used": [{"names": ["f"]}]}"#).is_ok());
-    assert!(ok("p.toml", "[plugin]\nname = \"p\"\n[[used]]\nnames = []\n").unwrap_err().contains("empty list"));
-    assert!(ok("p.toml", "[plugin]\nname = \"p\"\nwhen_imported = [\"a.b\"]\n").unwrap_err().contains("top-level"));
-    assert!(ok("p.toml", "[plugin]\nname = \"\"\n").unwrap_err().contains("name"));
-    assert!(ok("p.toml", "[plugin]\nname = \"p\"\n[[used]]\nnames = [\"[f\"]\n").unwrap_err().contains("unclosed"));
+    assert!(
+        ok(
+            "p.json",
+            r#"{"$schema": "x", "plugin": {"name": "p"}, "used": [{"names": ["f"]}]}"#
+        )
+        .is_ok()
+    );
+    assert!(
+        ok("p.toml", "[plugin]\nname = \"p\"\n[[used]]\nnames = []\n")
+            .unwrap_err()
+            .contains("empty list")
+    );
+    assert!(
+        ok(
+            "p.toml",
+            "[plugin]\nname = \"p\"\nwhen_imported = [\"a.b\"]\n"
+        )
+        .unwrap_err()
+        .contains("top-level")
+    );
+    assert!(
+        ok("p.toml", "[plugin]\nname = \"\"\n")
+            .unwrap_err()
+            .contains("name")
+    );
+    assert!(
+        ok(
+            "p.toml",
+            "[plugin]\nname = \"p\"\n[[used]]\nnames = [\"[f\"]\n"
+        )
+        .unwrap_err()
+        .contains("unclosed")
+    );
     assert!(ok("p.toml", "[plugin]\nname = \"p\"\n[[variables_used]]\nnames = [\"[A-Z]*\"]\nmodules = [\"conf.*\"]\n").is_ok());
-    assert!(ok("p.toml", "[plugin]\nname = \"p\"\n[[variables_used]]\nnames = [\"X\"]\nmodules = []\n").unwrap_err().contains("empty list"));
-    assert!(ok("p.toml", "[plugin]\nname = \"p\"\n[[variables_used]]\nmodules = [\"conf\"]\n").unwrap_err().contains("names"));
+    assert!(
+        ok(
+            "p.toml",
+            "[plugin]\nname = \"p\"\n[[variables_used]]\nnames = [\"X\"]\nmodules = []\n"
+        )
+        .unwrap_err()
+        .contains("empty list")
+    );
+    assert!(
+        ok(
+            "p.toml",
+            "[plugin]\nname = \"p\"\n[[variables_used]]\nmodules = [\"conf\"]\n"
+        )
+        .unwrap_err()
+        .contains("names")
+    );
     assert!(ok("p.json", "[]").unwrap_err().contains("JSON object"));
     assert!(ok("p.yaml", "").unwrap_err().contains(".toml or .json"));
     let null = r#"{"plugin": {"name": "p"}, "injected_by_name": [{"providers": {"names": ["f"]}, "name_keyword": null}]}"#;

@@ -53,7 +53,9 @@ pub fn field_names(s: &str) -> Option<Vec<String>> {
                 _ => continue,
             }
         }
-        let name: String = chars[name_start..pos.saturating_sub(1).max(name_start)].iter().collect();
+        let name: String = chars[name_start..pos.saturating_sub(1).max(name_start)]
+            .iter()
+            .collect();
         if c == '!' || c == ':' {
             if c == '!' {
                 if pos >= end {
@@ -105,7 +107,10 @@ mod tests {
     #[test]
     fn parse() {
         let f = |s: &str| field_names(s);
-        assert_eq!(f("{a} {b.c[0]} {}"), Some(vec!["a".into(), "b.c[0]".into()]));
+        assert_eq!(
+            f("{a} {b.c[0]} {}"),
+            Some(vec!["a".into(), "b.c[0]".into()])
+        );
         assert_eq!(f("{{a}} {b!r:>{w}}"), Some(vec!["b".into()]));
         assert_eq!(f("{a"), None);
         assert_eq!(f("a}"), None);

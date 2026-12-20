@@ -15,7 +15,9 @@ use serde_json::{Value, json};
 
 fn main() {
     let mut input = String::new();
-    std::io::stdin().read_to_string(&mut input).expect("read request");
+    std::io::stdin()
+        .read_to_string(&mut input)
+        .expect("read request");
     let req: Value = serde_json::from_str(&input).expect("valid JSON request");
     let resp = match req["op"].as_str().unwrap_or_default() {
         "session" => session(&req),
@@ -35,7 +37,13 @@ fn main() {
 }
 
 fn strings(v: &Value) -> Vec<String> {
-    v.as_array().map(|a| a.iter().filter_map(|s| s.as_str().map(str::to_string)).collect()).unwrap_or_default()
+    v.as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|s| s.as_str().map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 fn item_json(item: &Item, cwd: &Path, sort_by_size: bool) -> Value {
@@ -96,7 +104,15 @@ fn session(req: &Value) -> Value {
             match condor::discover::get_modules(&strings(&sc["paths"]), &cwd) {
                 Ok(modules) => {
                     let exclude = run::exclude_patterns(&strings(&sc["exclude"]));
-                    if let Err(code) = run::scavenge(&python, &modules, &[], &exclude, &opts, &mut analysis, &mut out) {
+                    if let Err(code) = run::scavenge(
+                        &python,
+                        &modules,
+                        &[],
+                        &exclude,
+                        &opts,
+                        &mut analysis,
+                        &mut out,
+                    ) {
                         exit = json!({"code": code});
                     }
                 }
@@ -115,8 +131,21 @@ fn session(req: &Value) -> Value {
     let mut unused = serde_json::Map::new();
     for kind in ItemKind::ALL {
         let key = kind.as_str().to_string();
-        defined.insert(key.clone(), analysis.defined(kind).map(|i| item_json(i, &cwd, false)).collect());
-        unused.insert(key, analysis.unused(kind, &used).into_iter().map(|i| item_json(i, &cwd, false)).collect());
+        defined.insert(
+            key.clone(),
+            analysis
+                .defined(kind)
+                .map(|i| item_json(i, &cwd, false))
+                .collect(),
+        );
+        unused.insert(
+            key,
+            analysis
+                .unused(kind, &used)
+                .into_iter()
+                .map(|i| item_json(i, &cwd, false))
+                .collect(),
+        );
     }
     let mut used_names: Vec<&str> = used.into_iter().collect();
     used_names.sort_unstable();
@@ -170,7 +199,9 @@ mod ruff_python_ast_expr {
 }
 
 fn condition(req: &Value) -> Value {
-    let Some(e) = parse_expr(req) else { return json!({"error": "parse"}) };
+    let Some(e) = parse_expr(req) else {
+        return json!({"error": "parse"});
+    };
     json!({
         "always_true": condor_python::literal::always_true(&e),
         "always_false": condor_python::literal::always_false(&e),
@@ -178,7 +209,9 @@ fn condition(req: &Value) -> Value {
 }
 
 fn decorator_name(req: &Value) -> Value {
-    let Some(e) = parse_expr(req) else { return json!({"error": "parse"}) };
+    let Some(e) = parse_expr(req) else {
+        return json!({"error": "parse"});
+    };
     json!({"name": condor_python::scanner::decorator_name(&e)})
 }
 
@@ -240,7 +273,15 @@ fn explain(req: &Value) -> Value {
         let exclude = run::exclude_patterns(&config.exclude);
         let mut analysis = Analysis::default();
         let mut out = Output::default();
-        let _ = run::scavenge(&python, &modules, &[], &exclude, &opts, &mut analysis, &mut out);
+        let _ = run::scavenge(
+            &python,
+            &modules,
+            &[],
+            &exclude,
+            &opts,
+            &mut analysis,
+            &mut out,
+        );
         Ok::<_, String>(condor_python::plugins::explain(&analysis, &python.plugins))
     })();
     match result {
@@ -274,7 +315,11 @@ fn config_value_json(v: &ConfigValue) -> Value {
         ConfigValue::Str(s) => json!(s),
         ConfigValue::Int(i) => json!(i),
         ConfigValue::Bool(b) => json!(b),
-        ConfigValue::List(l) => Value::Array(l.iter().map(|x| json!(x.to_string().trim_matches('"'))).collect()),
+        ConfigValue::List(l) => Value::Array(
+            l.iter()
+                .map(|x| json!(x.to_string().trim_matches('"')))
+                .collect(),
+        ),
         ConfigValue::Other(t) => json!(t),
     }
 }
@@ -282,8 +327,10 @@ fn config_value_json(v: &ConfigValue) -> Value {
 fn parse_toml(req: &Value) -> Value {
     match config::parse_toml(req["content"].as_str().unwrap_or("")) {
         Ok(settings) => {
-            let m: serde_json::Map<String, Value> =
-                settings.iter().map(|(k, v)| (k.clone(), config_value_json(v))).collect();
+            let m: serde_json::Map<String, Value> = settings
+                .iter()
+                .map(|(k, v)| (k.clone(), config_value_json(v)))
+                .collect();
             json!({"ok": m})
         }
         Err(Ok(config::InputError(msg))) => json!({"input_error": msg}),
@@ -346,10 +393,14 @@ fn make_config(req: &Value) -> Value {
 }
 
 fn constants() -> Value {
-    let error_codes: serde_json::Map<String, Value> =
-        ItemKind::ALL.iter().map(|k| (k.as_str().to_string(), json!(k.noqa_code()))).collect();
-    let code_map: serde_json::Map<String, Value> =
-        condor_python::noqa::NOQA_CODE_MAP.iter().map(|(f, v)| (f.to_string(), json!(v))).collect();
+    let error_codes: serde_json::Map<String, Value> = ItemKind::ALL
+        .iter()
+        .map(|k| (k.as_str().to_string(), json!(k.noqa_code())))
+        .collect();
+    let code_map: serde_json::Map<String, Value> = condor_python::noqa::NOQA_CODE_MAP
+        .iter()
+        .map(|(f, v)| (f.to_string(), json!(v)))
+        .collect();
     json!({"error_codes": error_codes, "noqa_code_map": code_map})
 }
 

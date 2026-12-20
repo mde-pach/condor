@@ -6,9 +6,14 @@ use std::path::{Component, Path, PathBuf};
 /// (`PurePath.relative_to`), otherwise the path unchanged.
 pub fn format_path<'a>(path: &'a Path, cwd: &Path) -> &'a Path {
     if path.is_absolute()
-        && let Ok(rel) = path.strip_prefix(cwd) {
-            return if rel.as_os_str().is_empty() { Path::new(".") } else { rel };
-        }
+        && let Ok(rel) = path.strip_prefix(cwd)
+    {
+        return if rel.as_os_str().is_empty() {
+            Path::new(".")
+        } else {
+            rel
+        };
+    }
     path
 }
 
@@ -17,7 +22,11 @@ pub fn format_path<'a>(path: &'a Path, cwd: &Path) -> &'a Path {
 pub fn resolve(path: &Path, cwd: &Path) -> PathBuf {
     let mut resolved = PathBuf::new();
     let mut budget = 64u32;
-    let start = if path.is_absolute() { path.to_path_buf() } else { cwd.join(path) };
+    let start = if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        cwd.join(path)
+    };
     join_realpath(&mut resolved, &start, &mut budget);
     if resolved.as_os_str().is_empty() {
         resolved.push("/");
@@ -75,7 +84,10 @@ pub fn normcase(s: &str) -> std::borrow::Cow<'_, str> {
 /// `b.c`, `a.b.c`; `a/b/__init__.py`: `b`, `a.b`).
 pub fn module_names(file: &Path) -> Vec<String> {
     let mut parts: Vec<String> = Vec::new();
-    let stem = file.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let stem = file
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
     if stem != "__init__" {
         parts.push(stem);
     }
@@ -83,7 +95,16 @@ pub fn module_names(file: &Path) -> Vec<String> {
         let Some(name) = dir.file_name() else { break };
         parts.push(name.to_string_lossy().into_owned());
     }
-    (1..=parts.len()).map(|n| parts[..n].iter().rev().cloned().collect::<Vec<_>>().join(".")).collect()
+    (1..=parts.len())
+        .map(|n| {
+            parts[..n]
+                .iter()
+                .rev()
+                .cloned()
+                .collect::<Vec<_>>()
+                .join(".")
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -94,16 +115,31 @@ mod tests {
     #[test]
     fn resolve_keeps_the_drive() {
         let cwd = Path::new(r"D:\work\project");
-        assert_eq!(resolve(Path::new("pkg\\m.py"), cwd), Path::new(r"D:\work\project\pkg\m.py"));
-        assert_eq!(resolve(Path::new(r"C:\other\..\x.py"), cwd), Path::new(r"C:\x.py"));
-        assert_eq!(format_path(&resolve(Path::new("m.py"), cwd), cwd), Path::new("m.py"));
+        assert_eq!(
+            resolve(Path::new("pkg\\m.py"), cwd),
+            Path::new(r"D:\work\project\pkg\m.py")
+        );
+        assert_eq!(
+            resolve(Path::new(r"C:\other\..\x.py"), cwd),
+            Path::new(r"C:\x.py")
+        );
+        assert_eq!(
+            format_path(&resolve(Path::new("m.py"), cwd), cwd),
+            Path::new("m.py")
+        );
     }
 
     #[cfg(unix)]
     #[test]
     fn resolve_normalises() {
         let cwd = Path::new("/nonexistent/project");
-        assert_eq!(resolve(Path::new("a/../b/./m.py"), cwd), Path::new("/nonexistent/project/b/m.py"));
-        assert_eq!(format_path(&resolve(Path::new("m.py"), cwd), cwd), Path::new("m.py"));
+        assert_eq!(
+            resolve(Path::new("a/../b/./m.py"), cwd),
+            Path::new("/nonexistent/project/b/m.py")
+        );
+        assert_eq!(
+            format_path(&resolve(Path::new("m.py"), cwd), cwd),
+            Path::new("m.py")
+        );
     }
 }

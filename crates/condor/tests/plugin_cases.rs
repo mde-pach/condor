@@ -47,7 +47,11 @@ fn expected(case: &Path) -> BTreeSet<(String, u64, String)> {
     python_files(case, &mut files);
     let mut out = BTreeSet::new();
     for file in files {
-        let rel = file.strip_prefix(case).unwrap().to_string_lossy().replace('\\', "/");
+        let rel = file
+            .strip_prefix(case)
+            .unwrap()
+            .to_string_lossy()
+            .replace('\\', "/");
         for (i, line) in std::fs::read_to_string(&file).unwrap().lines().enumerate() {
             if let Some((_, names)) = line.split_once("# dead:") {
                 for name in names.split(',').map(str::trim).filter(|n| !n.is_empty()) {
@@ -65,13 +69,27 @@ fn reported(case: &Path) -> BTreeSet<(String, u64, String)> {
         .current_dir(case)
         .output()
         .unwrap();
-    assert!(out.stderr.is_empty(), "{}: {}", case.display(), String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.stderr.is_empty(),
+        "{}: {}",
+        case.display(),
+        String::from_utf8_lossy(&out.stderr)
+    );
     let findings: Vec<serde_json::Value> = serde_json::from_slice(&out.stdout).unwrap();
     findings
         .iter()
         .map(|f| {
-            let path = f["path"].as_str().unwrap().replace('\\', "/").trim_start_matches("./").to_string();
-            (path, f["line"].as_u64().unwrap(), f["name"].as_str().unwrap().to_string())
+            let path = f["path"]
+                .as_str()
+                .unwrap()
+                .replace('\\', "/")
+                .trim_start_matches("./")
+                .to_string();
+            (
+                path,
+                f["line"].as_u64().unwrap(),
+                f["name"].as_str().unwrap().to_string(),
+            )
         })
         .collect()
 }
@@ -79,16 +97,32 @@ fn reported(case: &Path) -> BTreeSet<(String, u64, String)> {
 #[test]
 fn plugin_cases() {
     let all = cases();
-    assert!(all.len() > 20, "plugin cases missing under {}", cases_root().display());
+    assert!(
+        all.len() > 20,
+        "plugin cases missing under {}",
+        cases_root().display()
+    );
     let mut failures = Vec::new();
     for case in &all {
         let (want, got) = (expected(case), reported(case));
         if want != got {
-            let name = case.strip_prefix(cases_root()).unwrap().display().to_string();
+            let name = case
+                .strip_prefix(cases_root())
+                .unwrap()
+                .display()
+                .to_string();
             let missed: Vec<_> = want.difference(&got).collect();
             let extra: Vec<_> = got.difference(&want).collect();
-            failures.push(format!("{name}\n  not reported: {missed:?}\n  reported, not expected: {extra:?}"));
+            failures.push(format!(
+                "{name}\n  not reported: {missed:?}\n  reported, not expected: {extra:?}"
+            ));
         }
     }
-    assert!(failures.is_empty(), "{} of {} cases fail:\n{}", failures.len(), all.len(), failures.join("\n"));
+    assert!(
+        failures.is_empty(),
+        "{} of {} cases fail:\n{}",
+        failures.len(),
+        all.len(),
+        failures.join("\n")
+    );
 }

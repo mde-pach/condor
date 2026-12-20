@@ -53,7 +53,9 @@ impl PatternSet {
     pub fn matches_normcase(&self, name: &str) -> bool {
         if cfg!(windows) {
             let name = normcase(name);
-            self.raw.iter().any(|p| Pattern::new(&normcase(p)).matches_case(&name))
+            self.raw
+                .iter()
+                .any(|p| Pattern::new(&normcase(p)).matches_case(&name))
         } else {
             self.matches_case(name)
         }
@@ -142,16 +144,17 @@ fn python_set_body(pat: &[char], start: usize, j: usize) -> String {
         let prev_last = chunks[k - 1].chars().last();
         let cur_first = chunks[k].chars().next();
         if let (Some(a), Some(b)) = (prev_last, cur_first)
-            && a > b {
-                let mut merged: String = {
-                    let mut p = chunks[k - 1].clone();
-                    p.pop();
-                    p
-                };
-                merged.extend(chunks[k].chars().skip(1));
-                chunks[k - 1] = merged;
-                chunks.remove(k);
-            }
+            && a > b
+        {
+            let mut merged: String = {
+                let mut p = chunks[k - 1].clone();
+                p.pop();
+                p
+            };
+            merged.extend(chunks[k].chars().skip(1));
+            chunks[k - 1] = merged;
+            chunks.remove(k);
+        }
         k -= 1;
     }
     chunks

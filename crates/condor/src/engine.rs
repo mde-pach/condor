@@ -22,13 +22,20 @@ enum Stamp {
     Missing,
     /// The change time catches edits that keep the size and restore the
     /// modification time.
-    Disk { modified: Option<SystemTime>, len: u64, inode: u64, changed: (i64, i64) },
+    Disk {
+        modified: Option<SystemTime>,
+        len: u64,
+        inode: u64,
+        changed: (i64, i64),
+    },
     /// Contents given by an editor, by generation.
     Overlay(u64),
 }
 
 fn stamp(path: &Path) -> Stamp {
-    let Ok(meta) = std::fs::metadata(path) else { return Stamp::Missing };
+    let Ok(meta) = std::fs::metadata(path) else {
+        return Stamp::Missing;
+    };
     #[cfg(unix)]
     let (inode, changed) = {
         use std::os::unix::fs::MetadataExt;
@@ -36,7 +43,12 @@ fn stamp(path: &Path) -> Stamp {
     };
     #[cfg(not(unix))]
     let (inode, changed) = (0, (0, 0));
-    Stamp::Disk { modified: meta.modified().ok(), len: meta.len(), inode, changed }
+    Stamp::Disk {
+        modified: meta.modified().ok(),
+        len: meta.len(),
+        inode,
+        changed,
+    }
 }
 
 /// One project's analysis, kept up to date.
@@ -64,7 +76,13 @@ impl Engine {
         let lang = run::load_python(&config, cwd)?;
         let opts = run::scan_options(&lang, &config, cwd);
         let exclude = run::exclude_patterns(&config.exclude);
-        let plugins = run::plugin_files(&config, cwd)?.into_iter().map(|p| { let s = stamp(&p); (p, s) }).collect();
+        let plugins = run::plugin_files(&config, cwd)?
+            .into_iter()
+            .map(|p| {
+                let s = stamp(&p);
+                (p, s)
+            })
+            .collect();
         Ok(Engine {
             config,
             cwd: cwd.to_path_buf(),
@@ -85,7 +103,12 @@ impl Engine {
     /// Whether a project plugin file changed since the engine was built.
     pub fn plugins_changed(&self) -> bool {
         let now = run::plugin_files(&self.config, &self.cwd).unwrap_or_default();
-        now.len() != self.plugins.len() || self.plugins.iter().zip(&now).any(|((p, s), n)| p != n || *s != stamp(n))
+        now.len() != self.plugins.len()
+            || self
+                .plugins
+                .iter()
+                .zip(&now)
+                .any(|((p, s), n)| p != n || *s != stamp(n))
     }
 
     /// Use `text` instead of the file's content (an editor's unsaved
@@ -106,7 +129,9 @@ impl Engine {
     }
 
     pub fn overlay(&self, path: &Path) -> Option<&str> {
-        self.overlays.get(&path.components().collect::<PathBuf>()).map(|(_, t)| t.as_str())
+        self.overlays
+            .get(&path.components().collect::<PathBuf>())
+            .map(|(_, t)| t.as_str())
     }
 
     /// Scan the modules that changed. With `rediscover` (or the first
@@ -119,11 +144,18 @@ impl Engine {
         let walked = self.walked.as_deref().unwrap_or_default();
         self.modules = walked.to_vec();
         // Unsaved new files in the project.
-        let roots: Vec<PathBuf> = self.config.paths.iter().map(|p| resolve(Path::new(p), &self.cwd)).collect();
+        let roots: Vec<PathBuf> = self
+            .config
+            .paths
+            .iter()
+            .map(|p| resolve(Path::new(p), &self.cwd))
+            .collect();
         let mut new: Vec<&PathBuf> = self
             .overlays
             .keys()
-            .filter(|p| p.extension().is_some_and(|e| e == "py") && roots.iter().any(|r| p.starts_with(r)))
+            .filter(|p| {
+                p.extension().is_some_and(|e| e == "py") && roots.iter().any(|r| p.starts_with(r))
+            })
             .filter(|p| !p.exists())
             .collect();
         new.sort();
@@ -141,16 +173,21 @@ impl Engine {
                     Some((before, _)) if *before == now => None,
                     _ => {
                         let source = self.overlays.get(m).map(|(_, t)| t.as_str());
-                        Some((m.clone(), now, run::scan_module(&self.lang, m, source, &self.exclude, &self.opts)))
+                        Some((
+                            m.clone(),
+                            now,
+                            run::scan_module(&self.lang, m, source, &self.exclude, &self.opts),
+                        ))
                     }
                 }
             })
             .collect();
         for (module, now, result) in fresh {
             if let ModuleResult::Scanned(scan) = &result
-                && !scan.invalid_input {
-                    self.parsed.insert(module.clone(), scan.clone());
-                }
+                && !scan.invalid_input
+            {
+                self.parsed.insert(module.clone(), scan.clone());
+            }
             self.scans.insert(module, (now, result));
         }
         if self.scans.len() > self.modules.len() {
@@ -173,19 +210,30 @@ impl Engine {
             let (_, result) = &self.scans[module];
             if !strict
                 && let ModuleResult::Scanned(scan) = result
-                    && scan.invalid_input {
-                        analysis.push(self.parsed.get(module).unwrap_or(scan).clone());
-                        continue;
-                    }
+                && scan.invalid_input
+            {
+                analysis.push(self.parsed.get(module).unwrap_or(scan).clone());
+                continue;
+            }
             match run::add_module(module, result, &self.opts, &mut analysis, out) {
                 Err(code) if strict => return Err(code),
                 _ => {}
             }
         }
         let (lang, opts, whitelists) = (&self.lang, &self.opts, &mut self.whitelists);
-        run::add_whitelists(lang, &self.exclude, opts, &mut analysis, out, |path, source| {
-            whitelists.entry(path.to_string()).or_insert_with(|| lang.scan(source, Path::new(path), opts)).clone()
-        });
+        run::add_whitelists(
+            lang,
+            &self.exclude,
+            opts,
+            &mut analysis,
+            out,
+            |path, source| {
+                whitelists
+                    .entry(path.to_string())
+                    .or_insert_with(|| lang.scan(source, Path::new(path), opts))
+                    .clone()
+            },
+        );
         run::finish(&self.lang, &mut analysis, &self.config, &self.cwd);
         Ok(analysis)
     }

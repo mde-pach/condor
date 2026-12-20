@@ -16,7 +16,9 @@ pub const NOQA_CODE_MAP: [(&str, &str); 2] = [("F401", "V104"), ("F841", "V107")
 /// `NOQA_REGEXP.search(line)`: `None` if there is no match, otherwise the
 /// `codes` group.
 pub fn search(line: &str) -> Option<Option<&str>> {
-    NOQA_REGEXP.captures(line).map(|caps| caps.name("codes").map(|m| m.as_str()))
+    NOQA_REGEXP
+        .captures(line)
+        .map(|caps| caps.name("codes").map(|m| m.as_str()))
 }
 
 /// `_parse_error_codes`: no codes means `all`.
@@ -44,8 +46,14 @@ impl NoqaLines {
             }
             let Some(codes) = search(line) else { continue };
             for code in parse_error_codes(codes) {
-                let code = NOQA_CODE_MAP.iter().find(|(f, _)| *f == code).map_or(code, |(_, v)| v);
-                noqa.lines.entry(code.to_string()).or_default().insert(idx as u32 + 1);
+                let code = NOQA_CODE_MAP
+                    .iter()
+                    .find(|(f, _)| *f == code)
+                    .map_or(code, |(_, v)| v);
+                noqa.lines
+                    .entry(code.to_string())
+                    .or_default()
+                    .insert(idx as u32 + 1);
             }
         }
         noqa
@@ -65,16 +73,25 @@ pub fn py_splitlines(s: &str) -> Vec<&str> {
     while let Some((i, c)) = chars.next() {
         let is_break = matches!(
             c,
-            '\n' | '\r' | '\x0b' | '\x0c' | '\x1c' | '\x1d' | '\x1e' | '\u{85}' | '\u{2028}' | '\u{2029}'
+            '\n' | '\r'
+                | '\x0b'
+                | '\x0c'
+                | '\x1c'
+                | '\x1d'
+                | '\x1e'
+                | '\u{85}'
+                | '\u{2028}'
+                | '\u{2029}'
         );
         if is_break {
             lines.push(&s[start..i]);
             let mut end = i + c.len_utf8();
             if c == '\r'
-                && let Some(&(j, '\n')) = chars.peek() {
-                    chars.next();
-                    end = j + 1;
-                }
+                && let Some(&(j, '\n')) = chars.peek()
+            {
+                chars.next();
+                end = j + 1;
+            }
             start = end;
         }
     }
@@ -91,8 +108,10 @@ pub fn py_strip(s: &str) -> &str {
 
 /// `str.isspace()` for a single character.
 pub fn is_py_whitespace(c: char) -> bool {
-    matches!(c, '\t' | '\n' | '\x0b' | '\x0c' | '\r' | '\x1c' | '\x1d' | '\x1e' | '\x1f' | ' ' | '\u{85}')
-        || (c as u32 > 0x7f && c.is_whitespace())
+    matches!(
+        c,
+        '\t' | '\n' | '\x0b' | '\x0c' | '\r' | '\x1c' | '\x1d' | '\x1e' | '\x1f' | ' ' | '\u{85}'
+    ) || (c as u32 > 0x7f && c.is_whitespace())
 }
 
 #[cfg(test)]
@@ -101,7 +120,8 @@ mod tests {
 
     #[test]
     fn codes() {
-        let n = NoqaLines::parse("x = 1  # noqa: F841, V101\nimport os  # NOQA\ny  # noqa:V102 V103\n");
+        let n =
+            NoqaLines::parse("x = 1  # noqa: F841, V101\nimport os  # NOQA\ny  # noqa:V102 V103\n");
         assert!(n.ignores(1, "V107"));
         assert!(n.ignores(1, "V101"));
         assert!(!n.ignores(1, "V103"));

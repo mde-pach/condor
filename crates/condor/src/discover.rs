@@ -12,7 +12,10 @@ pub fn get_modules(paths: &[String], cwd: &Path) -> Result<Vec<PathBuf>, String>
         let path = resolve(Path::new(p), cwd);
         if path.is_file() {
             if path.extension().is_some_and(|e| e == "pyc") {
-                return Err(format!("Error: *.pyc files are not supported: {}", path.display()));
+                return Err(format!(
+                    "Error: *.pyc files are not supported: {}",
+                    path.display()
+                ));
             }
             modules.push(path);
         } else if path.is_dir() {

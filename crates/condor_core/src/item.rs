@@ -50,7 +50,9 @@ impl ItemKind {
     pub fn parse(s: &str) -> Option<ItemKind> {
         let s = s.trim().to_ascii_lowercase();
         ItemKind::ALL.into_iter().find(|k| {
-            k.as_str() == s || k.noqa_code().eq_ignore_ascii_case(&s) || (s == "unreachable" && *k == ItemKind::UnreachableCode)
+            k.as_str() == s
+                || k.noqa_code().eq_ignore_ascii_case(&s)
+                || (s == "unreachable" && *k == ItemKind::UnreachableCode)
         })
     }
 
@@ -120,8 +122,16 @@ impl Item {
 
     pub fn whitelist_string(&self, cwd: &Path) -> String {
         let filename = format_path(&self.file, cwd);
-        if matches!(self.kind, ItemKind::UnreachableCode | ItemKind::StaleWhitelistEntry) {
-            return format!("# {} ({}:{})", self.message(), filename.display(), self.first_line);
+        if matches!(
+            self.kind,
+            ItemKind::UnreachableCode | ItemKind::StaleWhitelistEntry
+        ) {
+            return format!(
+                "# {} ({}:{})",
+                self.message(),
+                filename.display(),
+                self.first_line
+            );
         }
         let prefix = match self.kind {
             ItemKind::Attribute | ItemKind::Method | ItemKind::Property => "_.",

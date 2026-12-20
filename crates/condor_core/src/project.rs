@@ -113,11 +113,17 @@ impl Analysis {
     }
 
     pub fn used_names(&self) -> FxHashSet<&str> {
-        self.scans.iter().flat_map(|s| s.uses.iter().map(String::as_str)).collect()
+        self.scans
+            .iter()
+            .flat_map(|s| s.uses.iter().map(String::as_str))
+            .collect()
     }
 
     pub fn defined(&self, kind: ItemKind) -> impl Iterator<Item = &Item> {
-        self.scans.iter().flat_map(|s| s.items.iter()).filter(move |i| i.kind == kind)
+        self.scans
+            .iter()
+            .flat_map(|s| s.items.iter())
+            .filter(move |i| i.kind == kind)
     }
 
     /// vulture's `unused_<kind>` properties: deduplicated on
@@ -125,7 +131,10 @@ impl Analysis {
     /// names and sorted by lowercase name. Unreachable code and stale
     /// whitelist entries are neither deduplicated nor filtered.
     pub fn unused(&self, kind: ItemKind, used: &FxHashSet<&str>) -> Vec<&Item> {
-        if matches!(kind, ItemKind::UnreachableCode | ItemKind::StaleWhitelistEntry) {
+        if matches!(
+            kind,
+            ItemKind::UnreachableCode | ItemKind::StaleWhitelistEntry
+        ) {
             return self.defined(kind).collect();
         }
         let mut seen = FxHashSet::default();
@@ -146,8 +155,11 @@ impl Analysis {
     /// name. A stale entry is reported, and its use no longer counts, so it
     /// cannot hide unrelated dead code with the same name.
     pub fn check_whitelist_entries(&mut self, cwd: &std::path::Path) {
-        let named: FxHashSet<String> =
-            self.scans.iter().flat_map(|s| s.whitelist_entries.iter().map(|e| e.name.clone())).collect();
+        let named: FxHashSet<String> = self
+            .scans
+            .iter()
+            .flat_map(|s| s.whitelist_entries.iter().map(|e| e.name.clone()))
+            .collect();
         if named.is_empty() {
             return;
         }
@@ -155,14 +167,25 @@ impl Analysis {
             .scans
             .iter()
             .filter_map(|s| s.file.as_deref().map(|f| (f, s)))
-            .flat_map(|(f, s)| s.defined_names.iter().filter(|n| named.contains(*n)).map(move |n| (f, n.as_str())))
+            .flat_map(|(f, s)| {
+                s.defined_names
+                    .iter()
+                    .filter(|n| named.contains(*n))
+                    .map(move |n| (f, n.as_str()))
+            })
             .collect();
-        let scanned: FxHashSet<&std::path::Path> = self.scans.iter().filter_map(|s| s.file.as_deref()).collect();
+        let scanned: FxHashSet<&std::path::Path> = self
+            .scans
+            .iter()
+            .filter_map(|s| s.file.as_deref())
+            .collect();
         // Entry paths are as `--make-whitelist` wrote them: relative to the
         // directory it ran in, which may be this one or the whitelist's.
         let mut stale: Vec<(usize, WhitelistEntry)> = Vec::new();
         for (index, scan) in self.scans.iter().enumerate() {
-            let Some(file) = scan.file.as_deref() else { continue };
+            let Some(file) = scan.file.as_deref() else {
+                continue;
+            };
             let bases = [Some(cwd), file.parent()];
             for entry in &scan.whitelist_entries {
                 let target = bases
@@ -171,9 +194,10 @@ impl Analysis {
                     .map(|base| crate::paths::resolve(std::path::Path::new(&entry.path), base))
                     .find(|p| scanned.contains(p.as_path()));
                 if let Some(target) = target
-                    && !defined.contains(&(target.as_path(), entry.name.as_str())) {
-                        stale.push((index, entry.clone()));
-                    }
+                    && !defined.contains(&(target.as_path(), entry.name.as_str()))
+                {
+                    stale.push((index, entry.clone()));
+                }
             }
         }
         for (index, entry) in stale {
@@ -185,7 +209,10 @@ impl Analysis {
                 file,
                 first_line: entry.line,
                 last_line: entry.line,
-                message: Some(format!("stale whitelist entry '{}': {} no longer defines it", entry.name, entry.path)),
+                message: Some(format!(
+                    "stale whitelist entry '{}': {} no longer defines it",
+                    entry.name, entry.path
+                )),
                 confidence: 100,
                 tag: 0,
             });
