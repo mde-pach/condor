@@ -13,9 +13,10 @@ use condor_core::Item;
 use condor_core::paths::resolve;
 use lsp_server::{Connection, Message, Notification, Request, Response};
 use lsp_types::{
-    CodeAction, CodeActionKind, CodeActionOrCommand, CodeActionParams, Diagnostic, DiagnosticSeverity, DiagnosticTag,
-    DidChangeTextDocumentParams, DidCloseTextDocumentParams, DidOpenTextDocumentParams, InitializeParams,
-    NumberOrString, Position, PublishDiagnosticsParams, Range, TextEdit, Uri, WorkspaceEdit,
+    CodeAction, CodeActionKind, CodeActionOrCommand, CodeActionParams, Diagnostic,
+    DiagnosticSeverity, DiagnosticTag, DidChangeTextDocumentParams, DidCloseTextDocumentParams,
+    DidOpenTextDocumentParams, InitializeParams, NumberOrString, Position,
+    PublishDiagnosticsParams, Range, TextEdit, Uri, WorkspaceEdit,
 };
 use serde_json::json;
 
@@ -38,7 +39,13 @@ pub fn main(argv: &[String], cwd: &Path) -> i32 {
         eprint!("{}", exit.stderr);
         return exit.code;
     }
-    let (connection, Connection { sender: to_server, receiver: from_server }) = Connection::memory();
+    let (
+        connection,
+        Connection {
+            sender: to_server,
+            receiver: from_server,
+        },
+    ) = Connection::memory();
     std::thread::spawn(move || {
         let mut stdin = std::io::stdin().lock();
         // Ends on end of input or a malformed message; the server then
@@ -93,9 +100,15 @@ fn read_message(input: &mut impl std::io::BufRead) -> std::io::Result<Option<Mes
             break;
         }
         if let Some((name, value)) = header.split_once(':')
-            && name.eq_ignore_ascii_case("content-length") {
-                length = Some(value.trim().parse().map_err(|_| invalid(format!("bad header: {header}")))?);
-            }
+            && name.eq_ignore_ascii_case("content-length")
+        {
+            length = Some(
+                value
+                    .trim()
+                    .parse()
+                    .map_err(|_| invalid(format!("bad header: {header}")))?,
+            );
+        }
     }
     let length = length.ok_or_else(|| invalid("missing Content-Length".into()))?;
     if length > MAX_MESSAGE {
@@ -103,7 +116,9 @@ fn read_message(input: &mut impl std::io::BufRead) -> std::io::Result<Option<Mes
     }
     let mut body = vec![0; length];
     input.read_exact(&mut body)?;
-    serde_json::from_slice(&body).map(Some).map_err(|e| invalid(e.to_string()))
+    serde_json::from_slice(&body)
+        .map(Some)
+        .map_err(|e| invalid(e.to_string()))
 }
 
 fn serve(connection: &Connection, argv: &[String], cwd: &Path) -> Result<()> {
@@ -146,7 +161,11 @@ fn serve(connection: &Connection, argv: &[String], cwd: &Path) -> Result<()> {
             "method": "workspace/didChangeWatchedFiles",
             "registerOptions": {"watchers": [{"globPattern": "**/*.py"}, {"globPattern": "**/*.{toml,json}"}]},
         }]});
-        let request = Request::new("condor-watch".to_string().into(), "client/registerCapability".into(), params);
+        let request = Request::new(
+            "condor-watch".to_string().into(),
+            "client/registerCapability".into(),
+            params,
+        );
         connection.sender.send(request.into())?;
     }
 
@@ -170,7 +189,9 @@ fn serve(connection: &Connection, argv: &[String], cwd: &Path) -> Result<()> {
         for message in batch {
             match message {
                 Message::Request(request) if request.method == "shutdown" => {
-                    connection.sender.send(Response::new_ok(request.id, ()).into())?;
+                    connection
+                        .sender
+                        .send(Response::new_ok(request.id, ()).into())?;
                     // Only `exit` may follow.
                     for message in messages.iter() {
                         if matches!(&message, Message::Notification(n) if n.method == "exit") {
@@ -223,9 +244,20 @@ impl Server {
     fn new(roots: Vec<PathBuf>, argv: Vec<String>) -> Server {
         let folders = roots
             .into_iter()
-            .map(|root| Folder { real_root: resolve(&root, &root), root, engine: None, error: None })
+            .map(|root| Folder {
+                real_root: resolve(&root, &root),
+                root,
+                engine: None,
+                error: None,
+            })
             .collect();
-        Server { folders, argv, documents: HashMap::new(), published: HashMap::new(), rediscover: true }
+        Server {
+            folders,
+            argv,
+            documents: HashMap::new(),
+            published: HashMap::new(),
+            rediscover: true,
+        }
     }
 
     /// The innermost folder containing `path`, which owns its diagnostics.
@@ -249,7 +281,10 @@ impl Server {
     fn refresh(&mut self, i: usize) -> std::result::Result<(), String> {
         let config = self.config(&self.folders[i].root)?;
         let folder = &mut self.folders[i];
-        let stale = folder.engine.as_ref().is_none_or(|e| e.config != config || e.plugins_changed());
+        let stale = folder
+            .engine
+            .as_ref()
+            .is_none_or(|e| e.config != config || e.plugins_changed());
         if stale {
             let mut engine = Engine::new(config, &folder.root)?;
             for (path, (_, text)) in &self.documents {
@@ -257,7 +292,11 @@ impl Server {
             }
             folder.engine = Some(engine);
         }
-        folder.engine.as_mut().expect("set above").refresh(self.rediscover)
+        folder
+            .engine
+            .as_mut()
+            .expect("set above")
+            .refresh(self.rediscover)
     }
 
     /// Analyse and publish the diagnostics that changed.
@@ -269,7 +308,9 @@ impl Server {
                 // Shown once; the folder's diagnostics stay until it is fixed.
                 if self.folders[i].error.as_ref() != Some(&msg) {
                     let params = json!({"type": 1, "message": format!("condor: {msg}")});
-                    connection.sender.send(Notification::new("window/showMessage".into(), params).into())?;
+                    connection
+                        .sender
+                        .send(Notification::new("window/showMessage".into(), params).into())?;
                     self.folders[i].error = Some(msg);
                 }
                 for (path, diags) in &self.published {
@@ -281,7 +322,9 @@ impl Server {
             }
             self.folders[i].error = None;
             let engine = self.folders[i].engine.as_mut().expect("refreshed");
-            let analysis = engine.analyze(&mut Output::default(), false).unwrap_or_default();
+            let analysis = engine
+                .analyze(&mut Output::default(), false)
+                .unwrap_or_default();
             let engine = self.folders[i].engine.as_ref().expect("refreshed");
             for item in run::select(&analysis, &engine.config, &engine.cwd) {
                 let path = item.file.to_path_buf();
@@ -289,14 +332,28 @@ impl Server {
                     continue;
                 }
                 let text = lines.entry(path.clone()).or_insert_with(|| {
-                    let text = engine.overlay(&path).map(String::from).or_else(|| std::fs::read_to_string(&path).ok());
-                    lsp_lines(&text.unwrap_or_default()).into_iter().map(String::from).collect()
+                    let text = engine
+                        .overlay(&path)
+                        .map(String::from)
+                        .or_else(|| std::fs::read_to_string(&path).ok());
+                    lsp_lines(&text.unwrap_or_default())
+                        .into_iter()
+                        .map(String::from)
+                        .collect()
                 });
-                diagnostics.entry(path).or_default().push(diagnostic(item, text));
+                diagnostics
+                    .entry(path)
+                    .or_default()
+                    .push(diagnostic(item, text));
             }
         }
         self.rediscover = false;
-        let cleared: Vec<PathBuf> = self.published.keys().filter(|p| !diagnostics.contains_key(*p)).cloned().collect();
+        let cleared: Vec<PathBuf> = self
+            .published
+            .keys()
+            .filter(|p| !diagnostics.contains_key(*p))
+            .cloned()
+            .collect();
         for path in cleared {
             self.publish(connection, &path, Vec::new())?;
         }
@@ -308,13 +365,24 @@ impl Server {
         Ok(())
     }
 
-    fn publish(&mut self, connection: &Connection, path: &Path, diagnostics: Vec<Diagnostic>) -> Result<()> {
+    fn publish(
+        &mut self,
+        connection: &Connection,
+        path: &Path,
+        diagnostics: Vec<Diagnostic>,
+    ) -> Result<()> {
         let uri = match self.documents.get(path) {
             Some((uri, _)) => uri.clone(),
             None => path_to_uri(&self.shown(path)).ok_or("path is not a valid URI")?,
         };
-        let params = PublishDiagnosticsParams { uri, diagnostics: diagnostics.clone(), version: None };
-        connection.sender.send(Notification::new("textDocument/publishDiagnostics".into(), params).into())?;
+        let params = PublishDiagnosticsParams {
+            uri,
+            diagnostics: diagnostics.clone(),
+            version: None,
+        };
+        connection
+            .sender
+            .send(Notification::new("textDocument/publishDiagnostics".into(), params).into())?;
         if diagnostics.is_empty() {
             self.published.remove(path);
         } else {
@@ -327,9 +395,10 @@ impl Server {
     /// as opened, not its resolved form).
     fn shown(&self, path: &Path) -> PathBuf {
         if let Some(folder) = self.owner(path).map(|i| &self.folders[i])
-            && let Ok(rel) = path.strip_prefix(&folder.real_root) {
-                return folder.root.join(rel);
-            }
+            && let Ok(rel) = path.strip_prefix(&folder.real_root)
+        {
+            return folder.root.join(rel);
+        }
         path.to_path_buf()
     }
 
@@ -337,17 +406,31 @@ impl Server {
     fn notify(&mut self, notification: Notification) -> bool {
         match notification.method.as_str() {
             "textDocument/didOpen" => {
-                let Ok(p) = serde_json::from_value::<DidOpenTextDocumentParams>(notification.params) else { return false };
+                let Ok(p) =
+                    serde_json::from_value::<DidOpenTextDocumentParams>(notification.params)
+                else {
+                    return false;
+                };
                 self.set_document(p.text_document.uri, Some(p.text_document.text))
             }
             "textDocument/didChange" => {
-                let Ok(p) = serde_json::from_value::<DidChangeTextDocumentParams>(notification.params) else { return false };
+                let Ok(p) =
+                    serde_json::from_value::<DidChangeTextDocumentParams>(notification.params)
+                else {
+                    return false;
+                };
                 // Full synchronisation: the last change is the whole text.
-                let Some(change) = p.content_changes.into_iter().last() else { return false };
+                let Some(change) = p.content_changes.into_iter().last() else {
+                    return false;
+                };
                 self.set_document(p.text_document.uri, Some(change.text))
             }
             "textDocument/didClose" => {
-                let Ok(p) = serde_json::from_value::<DidCloseTextDocumentParams>(notification.params) else { return false };
+                let Ok(p) =
+                    serde_json::from_value::<DidCloseTextDocumentParams>(notification.params)
+                else {
+                    return false;
+                };
                 self.set_document(p.text_document.uri, None)
             }
             "textDocument/didSave" | "workspace/didChangeWatchedFiles" => {
@@ -359,7 +442,9 @@ impl Server {
     }
 
     fn set_document(&mut self, uri: Uri, text: Option<String>) -> bool {
-        let Some(path) = uri_to_path(&uri) else { return false };
+        let Some(path) = uri_to_path(&uri) else {
+            return false;
+        };
         let path = resolve(&path, Path::new("/"));
         match &text {
             Some(text) => {
@@ -379,10 +464,18 @@ impl Server {
 
     fn request(&mut self, request: Request) -> Response {
         if request.method != "textDocument/codeAction" {
-            return Response::new_err(request.id, lsp_server::ErrorCode::MethodNotFound as i32, "unsupported".into());
+            return Response::new_err(
+                request.id,
+                lsp_server::ErrorCode::MethodNotFound as i32,
+                "unsupported".into(),
+            );
         }
         let Ok(params) = serde_json::from_value::<CodeActionParams>(request.params) else {
-            return Response::new_err(request.id, lsp_server::ErrorCode::InvalidParams as i32, "invalid".into());
+            return Response::new_err(
+                request.id,
+                lsp_server::ErrorCode::InvalidParams as i32,
+                "invalid".into(),
+            );
         };
         let actions = uri_to_path(&params.text_document.uri)
             .map(|path| self.code_actions(&params, &resolve(&path, Path::new("/"))))
@@ -400,12 +493,16 @@ impl Server {
         let lines = lsp_lines(&text);
         let mut actions = Vec::new();
         for diag in &params.context.diagnostics {
-            let Some(NumberOrString::String(code)) = &diag.code else { continue };
+            let Some(NumberOrString::String(code)) = &diag.code else {
+                continue;
+            };
             if diag.source.as_deref() != Some("condor") {
                 continue;
             }
             let line = diag.range.start.line;
-            let Some(text) = lines.get(line as usize) else { continue };
+            let Some(text) = lines.get(line as usize) else {
+                continue;
+            };
             let (at, new_text) = match condor_python::noqa::search(text) {
                 // A bare `# noqa` already ignores everything.
                 Some(None) => continue,
@@ -453,12 +550,19 @@ fn utf16_len(s: &str) -> u32 {
 /// shown as unnecessary code.
 fn diagnostic(item: &Item, lines: &[String]) -> Diagnostic {
     let first = item.first_line.saturating_sub(1);
-    let last = if item.kind == condor_core::ItemKind::UnreachableCode { item.last_line.saturating_sub(1) } else { first };
+    let last = if item.kind == condor_core::ItemKind::UnreachableCode {
+        item.last_line.saturating_sub(1)
+    } else {
+        first
+    };
     let line = |n: u32| lines.get(n as usize).map_or("", String::as_str);
     let first_text = line(first);
     let indent = first_text.len() - first_text.trim_start().len();
     Diagnostic {
-        range: Range::new(Position::new(first, utf16_len(&first_text[..indent])), Position::new(last, utf16_len(line(last)))),
+        range: Range::new(
+            Position::new(first, utf16_len(&first_text[..indent])),
+            Position::new(last, utf16_len(line(last))),
+        ),
         severity: Some(DiagnosticSeverity::WARNING),
         code: Some(NumberOrString::String(item.kind.noqa_code().to_string())),
         source: Some("condor".into()),
@@ -497,7 +601,11 @@ pub fn uri_to_path(uri: &Uri) -> Option<PathBuf> {
 /// The `file:` URI of an absolute path.
 pub fn path_to_uri(path: &Path) -> Option<Uri> {
     let path = path.to_string_lossy().replace('\\', "/");
-    let mut uri = String::from(if path.starts_with('/') { "file://" } else { "file:///" });
+    let mut uri = String::from(if path.starts_with('/') {
+        "file://"
+    } else {
+        "file:///"
+    });
     for byte in path.bytes() {
         if byte.is_ascii_alphanumeric() || b"/-._~:".contains(&byte) {
             uri.push(byte as char);

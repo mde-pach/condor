@@ -36,7 +36,10 @@ fn safe_eval(e: &Expr, default: bool) -> bool {
 }
 
 fn constant(truthy: bool) -> Option<Value> {
-    Some(Value { truthy, hashable: true })
+    Some(Value {
+        truthy,
+        hashable: true,
+    })
 }
 
 /// `ast.literal_eval`, reduced to the truthiness and hashability of the value.
@@ -53,11 +56,17 @@ fn literal(e: &Expr) -> Option<Value> {
         Expr::Tuple(t) => {
             let elts: Option<Vec<Value>> = t.elts.iter().map(literal).collect();
             let elts = elts?;
-            Some(Value { truthy: !elts.is_empty(), hashable: elts.iter().all(|v| v.hashable) })
+            Some(Value {
+                truthy: !elts.is_empty(),
+                hashable: elts.iter().all(|v| v.hashable),
+            })
         }
         Expr::List(l) => {
             let elts: Option<Vec<Value>> = l.elts.iter().map(literal).collect();
-            Some(Value { truthy: !elts?.is_empty(), hashable: false })
+            Some(Value {
+                truthy: !elts?.is_empty(),
+                hashable: false,
+            })
         }
         Expr::Set(s) => {
             let elts: Option<Vec<Value>> = s.elts.iter().map(literal).collect();
@@ -65,7 +74,10 @@ fn literal(e: &Expr) -> Option<Value> {
             if !elts.iter().all(|v| v.hashable) {
                 return None;
             }
-            Some(Value { truthy: !elts.is_empty(), hashable: false })
+            Some(Value {
+                truthy: !elts.is_empty(),
+                hashable: false,
+            })
         }
         Expr::Dict(d) => {
             let mut n = 0;
@@ -77,26 +89,46 @@ fn literal(e: &Expr) -> Option<Value> {
                 }
                 n += 1;
             }
-            Some(Value { truthy: n > 0, hashable: false })
+            Some(Value {
+                truthy: n > 0,
+                hashable: false,
+            })
         }
         Expr::Call(c) => {
             let is_set = matches!(&*c.func, Expr::Name(n) if n.id.as_str() == "set");
             if is_set && c.arguments.args.is_empty() && c.arguments.keywords.is_empty() {
-                Some(Value { truthy: false, hashable: false })
+                Some(Value {
+                    truthy: false,
+                    hashable: false,
+                })
             } else {
                 None
             }
         }
-        Expr::UnaryOp(_) => signed_num(e).map(|(re, im)| Value { truthy: re != 0.0 || im != 0.0, hashable: true }),
+        Expr::UnaryOp(_) => signed_num(e).map(|(re, im)| Value {
+            truthy: re != 0.0 || im != 0.0,
+            hashable: true,
+        }),
         Expr::BinOp(b) if matches!(b.op, Operator::Add | Operator::Sub) => {
             let (left, left_im) = signed_num(&b.left)?;
             if left_im != 0.0 || is_complex(&b.left) {
                 return None;
             }
-            let Expr::NumberLiteral(r) = &*b.right else { return None };
-            let Number::Complex { real, imag } = r.value else { return None };
-            let (re, im) = if b.op == Operator::Add { (left + real, imag) } else { (left - real, -imag) };
-            Some(Value { truthy: re != 0.0 || im != 0.0 || re.is_nan() || im.is_nan(), hashable: true })
+            let Expr::NumberLiteral(r) = &*b.right else {
+                return None;
+            };
+            let Number::Complex { real, imag } = r.value else {
+                return None;
+            };
+            let (re, im) = if b.op == Operator::Add {
+                (left + real, imag)
+            } else {
+                (left - real, -imag)
+            };
+            Some(Value {
+                truthy: re != 0.0 || im != 0.0 || re.is_nan() || im.is_nan(),
+                hashable: true,
+            })
         }
         _ => None,
     }
@@ -116,9 +148,15 @@ fn is_complex(e: &Expr) -> bool {
 fn signed_num(e: &Expr) -> Option<(f64, f64)> {
     match e {
         Expr::UnaryOp(u) if matches!(u.op, UnaryOp::UAdd | UnaryOp::USub) => {
-            let Expr::NumberLiteral(n) = &*u.operand else { return None };
+            let Expr::NumberLiteral(n) = &*u.operand else {
+                return None;
+            };
             let (re, im) = number_parts(&n.value);
-            Some(if u.op == UnaryOp::USub { (-re, -im) } else { (re, im) })
+            Some(if u.op == UnaryOp::USub {
+                (-re, -im)
+            } else {
+                (re, im)
+            })
         }
         Expr::NumberLiteral(n) => Some(number_parts(&n.value)),
         _ => None,
@@ -127,7 +165,14 @@ fn signed_num(e: &Expr) -> Option<(f64, f64)> {
 
 fn number_parts(n: &Number) -> (f64, f64) {
     match n {
-        Number::Int(i) => (if *i == ruff_python_ast::Int::ZERO { 0.0 } else { 1.0 }, 0.0),
+        Number::Int(i) => (
+            if *i == ruff_python_ast::Int::ZERO {
+                0.0
+            } else {
+                1.0
+            },
+            0.0,
+        ),
         Number::Float(f) => (*f, 0.0),
         Number::Complex { real, imag } => (*real, *imag),
     }

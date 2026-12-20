@@ -26,9 +26,18 @@ impl Engines {
             Ok(cli) => cli,
             Err(exit) => return run::emit(exit, out),
         };
-        let files: Vec<_> = cli.paths.take().unwrap_or_default().iter().map(|f| resolve(Path::new(f), cwd)).collect();
+        let files: Vec<_> = cli
+            .paths
+            .take()
+            .unwrap_or_default()
+            .iter()
+            .map(|f| resolve(Path::new(f), cwd))
+            .collect();
         if let Some(missing) = files.iter().find(|f| !f.exists()) {
-            out.line(Stream::Stderr, &format!("Error: {} could not be found.", missing.display()));
+            out.line(
+                Stream::Stderr,
+                &format!("Error: {} could not be found.", missing.display()),
+            );
             return INVALID_INPUT;
         }
         cli.default_paths = vec![".".into()];
@@ -71,7 +80,10 @@ impl Engines {
 
     /// The engine for `config`, built if needed.
     pub fn get(&mut self, config: Config, cwd: &Path) -> Result<&mut Engine, String> {
-        let found = self.engines.iter().position(|e| e.config == config && e.cwd == cwd && !e.plugins_changed());
+        let found = self
+            .engines
+            .iter()
+            .position(|e| e.config == config && e.cwd == cwd && !e.plugins_changed());
         let index = match found {
             Some(index) => index,
             None => {

@@ -93,7 +93,9 @@ pub fn check_input_config(data: &[(String, Value)]) -> Result<(), InputError> {
             return Err(InputError(format!("Unknown configuration key: {key}")));
         };
         if type_name(value) != expected {
-            return Err(InputError(format!("Data type for {key} must be '{expected}'")));
+            return Err(InputError(format!(
+                "Data type for {key} must be '{expected}'"
+            )));
         }
     }
     Ok(())
@@ -114,7 +116,9 @@ fn convert(v: &toml::Value) -> Value {
 /// The `[tool.vulture]` table, then `[tool.condor]` (whose keys win),
 /// type-checked. A TOML syntax error is returned as `Err(Err(message))`.
 pub fn parse_toml(content: &str) -> Result<Vec<(String, Value)>, Result<InputError, String>> {
-    let doc: toml::Table = content.parse().map_err(|e: toml::de::Error| Err(e.to_string()))?;
+    let doc: toml::Table = content
+        .parse()
+        .map_err(|e: toml::de::Error| Err(e.to_string()))?;
     let mut settings = Vec::new();
     let tool = match doc.get("tool") {
         None => None,
@@ -124,7 +128,9 @@ pub fn parse_toml(content: &str) -> Result<Vec<(String, Value)>, Result<InputErr
     for section in ["vulture", "condor"] {
         match tool.and_then(|t| t.get(section)) {
             None => {}
-            Some(toml::Value::Table(t)) => settings.extend(t.iter().map(|(k, v)| (k.clone(), convert(v)))),
+            Some(toml::Value::Table(t)) => {
+                settings.extend(t.iter().map(|(k, v)| (k.clone(), convert(v))))
+            }
             Some(_) => return Err(Ok(InputError(format!("[tool.{section}] must be a table")))),
         }
     }
@@ -142,7 +148,9 @@ pub struct EntryPoint {
 /// The objects named by `[project.scripts]`, `[project.gui-scripts]`,
 /// `[project.entry-points.*]` and `[tool.poetry.scripts]`.
 pub fn entry_points(content: &str) -> Vec<EntryPoint> {
-    let Ok(doc) = content.parse::<toml::Table>() else { return Vec::new() };
+    let Ok(doc) = content.parse::<toml::Table>() else {
+        return Vec::new();
+    };
     let mut tables: Vec<&toml::Table> = Vec::new();
     if let Some(project) = doc.get("project").and_then(|p| p.as_table()) {
         for key in ["scripts", "gui-scripts"] {
@@ -152,20 +160,36 @@ pub fn entry_points(content: &str) -> Vec<EntryPoint> {
             tables.extend(groups.values().filter_map(|g| g.as_table()));
         }
     }
-    tables.extend(doc.get("tool").and_then(|t| t.get("poetry")).and_then(|p| p.get("scripts")).and_then(|t| t.as_table()));
+    tables.extend(
+        doc.get("tool")
+            .and_then(|t| t.get("poetry"))
+            .and_then(|p| p.get("scripts"))
+            .and_then(|t| t.as_table()),
+    );
     let mut names = Vec::new();
     for table in tables {
         for value in table.values() {
             let target = match value {
                 toml::Value::String(s) => s.as_str(),
-                toml::Value::Table(t) => t.get("reference").or(t.get("callable")).and_then(|v| v.as_str()).unwrap_or(""),
+                toml::Value::Table(t) => t
+                    .get("reference")
+                    .or(t.get("callable"))
+                    .and_then(|v| v.as_str())
+                    .unwrap_or(""),
                 _ => "",
             };
             let object = target.split('[').next().unwrap_or("").trim();
             if let Some((module, path)) = object.split_once(':') {
-                let path: Vec<String> = path.split('.').map(|p| p.trim().to_string()).filter(|p| !p.is_empty()).collect();
+                let path: Vec<String> = path
+                    .split('.')
+                    .map(|p| p.trim().to_string())
+                    .filter(|p| !p.is_empty())
+                    .collect();
                 if !path.is_empty() {
-                    names.push(EntryPoint { module: module.trim().to_string(), path });
+                    names.push(EntryPoint {
+                        module: module.trim().to_string(),
+                        path,
+                    });
                 }
             }
         }
@@ -199,17 +223,37 @@ pub enum Outcome {
 /// command line wins), apply defaults and check that there are paths.
 /// `toml_content` replaces reading the file (vulture's `tomlfile` parameter).
 pub fn make_config(cli: CliArgs, cwd: &Path, toml_content: Option<(&str, String)>) -> Outcome {
-    let exit = |code: i32, stderr: String| Outcome::Exit(Exit { code, stdout: String::new(), stderr });
+    let exit = |code: i32, stderr: String| {
+        Outcome::Exit(Exit {
+            code,
+            stdout: String::new(),
+            stderr,
+        })
+    };
     let cli_only_given = cli.only.is_some();
     let mut shadows = Vec::new();
     for (source, shadow) in &cli.shadow_files {
         let path = condor_core::paths::resolve(Path::new(shadow), cwd);
         match std::fs::read(&path) {
-            Ok(bytes) => shadows.push((normal(&condor_core::paths::resolve(Path::new(source), cwd)), bytes)),
-            Err(e) => return exit(1, format!("Error: could not read {}: {e}\n", path.display())),
+            Ok(bytes) => shadows.push((
+                normal(&condor_core::paths::resolve(Path::new(source), cwd)),
+                bytes,
+            )),
+            Err(e) => {
+                return exit(
+                    1,
+                    format!("Error: could not read {}: {e}\n", path.display()),
+                );
+            }
         }
     }
-    let shadow_of = |p: &Path| shadows.iter().rev().find(|(s, _)| *s == normal(p)).map(|(_, b)| b.clone());
+    let shadow_of = |p: &Path| {
+        shadows
+            .iter()
+            .rev()
+            .find(|(s, _)| *s == normal(p))
+            .map(|(_, b)| b.clone())
+    };
     let mut entry_points = Vec::new();
     // `plugins` in a config file are relative to its directory.
     let mut plugin_base: Option<std::path::PathBuf> = None;
@@ -229,7 +273,12 @@ pub fn make_config(cli: CliArgs, cwd: &Path, toml_content: Option<(&str, String)
                 let read = shadowed.map_or_else(|| std::fs::read(&toml_path), Ok);
                 let content = match read {
                     Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
-                    Err(e) => return exit(1, format!("Error: could not read {}: {e}\n", toml_path.display())),
+                    Err(e) => {
+                        return exit(
+                            1,
+                            format!("Error: could not read {}: {e}\n", toml_path.display()),
+                        );
+                    }
                 };
                 let label = toml_path.display().to_string();
                 plugin_base = toml_path.parent().map(Path::to_path_buf);
@@ -239,18 +288,30 @@ pub fn make_config(cli: CliArgs, cwd: &Path, toml_content: Option<(&str, String)
                         (s, Some(label))
                     }
                     Err(Ok(InputError(msg))) => return Outcome::InputError(msg, None),
-                    Err(Err(msg)) => return exit(1, format!("Error: invalid TOML in {label}: {msg}\n")),
+                    Err(Err(msg)) => {
+                        return exit(1, format!("Error: invalid TOML in {label}: {msg}\n"));
+                    }
                 }
             } else if cli.config_given {
-                return Outcome::InputError(format!("Config file not found: {}", toml_path.display()), None);
+                return Outcome::InputError(
+                    format!("Config file not found: {}", toml_path.display()),
+                    None,
+                );
             } else {
                 (Vec::new(), None)
             }
         }
     };
 
-    let shadows = shadows.into_iter().map(|(p, b)| (p, String::from_utf8_lossy(&b).into_owned())).collect();
-    let mut config = Config { entry_points, shadows, ..Config::default() };
+    let shadows = shadows
+        .into_iter()
+        .map(|(p, b)| (p, String::from_utf8_lossy(&b).into_owned()))
+        .collect();
+    let mut config = Config {
+        entry_points,
+        shadows,
+        ..Config::default()
+    };
     for (key, value) in &settings {
         let list = |v: &Value| match v {
             Value::List(l) => strings(l, key),
@@ -264,32 +325,35 @@ pub fn make_config(cli: CliArgs, cwd: &Path, toml_content: Option<(&str, String)
             ("make_whitelist", Value::Bool(b)) => {
                 let _: () = config.make_whitelist = *b;
                 Ok(())
-            },
+            }
             ("min_confidence", Value::Int(i)) => {
                 let _: () = config.min_confidence = *i;
                 Ok(())
-            },
+            }
             ("sort_by_size", Value::Bool(b)) => {
                 let _: () = config.sort_by_size = *b;
                 Ok(())
-            },
+            }
             ("verbose", Value::Bool(b)) => {
                 let _: () = config.verbose = *b;
                 Ok(())
-            },
+            }
             ("config", Value::Str(s)) => {
                 let _: () = config.config = s.clone();
                 Ok(())
-            },
+            }
             ("format", Value::Str(s)) => {
                 let _: () = config.format = s.clone();
                 Ok(())
-            },
+            }
             ("no_report", v) => list(v).map(|l| config.no_report = l),
             ("only", v) => list(v).map(|l| config.only = l),
             ("plugins", v) => list(v).map(|l| {
                 config.plugins = match &plugin_base {
-                    Some(base) => l.iter().map(|p| base.join(p).to_string_lossy().into_owned()).collect(),
+                    Some(base) => l
+                        .iter()
+                        .map(|p| base.join(p).to_string_lossy().into_owned())
+                        .collect(),
                     None => l,
                 }
             }),
@@ -335,21 +399,41 @@ pub fn make_config(cli: CliArgs, cwd: &Path, toml_content: Option<(&str, String)
     }
     config.config = cli.config.clone();
     if !matches!(config.format.as_str(), "text" | "json" | "sarif") {
-        return Outcome::InputError(format!("Unknown format: {} (expected text, json or sarif)", config.format), None);
+        return Outcome::InputError(
+            format!(
+                "Unknown format: {} (expected text, json or sarif)",
+                config.format
+            ),
+            None,
+        );
     }
     config.only.retain(|k| !k.trim().is_empty());
     if cli_only_given && config.only.is_empty() {
         return Outcome::InputError("--only needs at least one kind".into(), None);
     }
-    if let Some(bad) = config.only.iter().find(|k| condor_core::ItemKind::parse(k).is_none()) {
-        let kinds: Vec<&str> = condor_core::ItemKind::ALL.iter().map(|k| k.as_str()).collect();
+    if let Some(bad) = config
+        .only
+        .iter()
+        .find(|k| condor_core::ItemKind::parse(k).is_none())
+    {
+        let kinds: Vec<&str> = condor_core::ItemKind::ALL
+            .iter()
+            .map(|k| k.as_str())
+            .collect();
         return Outcome::InputError(
-            format!("Unknown kind in only: {bad} (expected {}, or their V codes)", kinds.join(", ")),
+            format!(
+                "Unknown kind in only: {bad} (expected {}, or their V codes)",
+                kinds.join(", ")
+            ),
             None,
         );
     }
     if config.make_whitelist && config.format != "text" {
-        return Outcome::InputError("--make-whitelist writes Python; it cannot be combined with --format json or sarif".into(), None);
+        return Outcome::InputError(
+            "--make-whitelist writes Python; it cannot be combined with --format json or sarif"
+                .into(),
+            None,
+        );
     }
 
     let banner = match &detected {
@@ -367,5 +451,7 @@ pub fn make_config(cli: CliArgs, cwd: &Path, toml_content: Option<(&str, String)
 
 /// `path` with `.` components dropped and native separators, to compare paths given in different forms.
 pub fn normal(path: &Path) -> std::path::PathBuf {
-    path.components().filter(|c| !matches!(c, std::path::Component::CurDir)).collect()
+    path.components()
+        .filter(|c| !matches!(c, std::path::Component::CurDir))
+        .collect()
 }

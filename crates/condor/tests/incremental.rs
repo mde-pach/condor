@@ -28,7 +28,14 @@ impl Rng {
     }
 }
 
-const FILES: [&str; 6] = ["a.py", "b.py", "pkg/__init__.py", "pkg/c.py", "pkg/d.py", "tests/test_e.py"];
+const FILES: [&str; 6] = [
+    "a.py",
+    "b.py",
+    "pkg/__init__.py",
+    "pkg/c.py",
+    "pkg/d.py",
+    "tests/test_e.py",
+];
 const NAMES: [&str; 5] = ["alpha", "beta", "gamma", "delta", "omega"];
 const CLASSES: [&str; 3] = ["Model", "Color", "Thing"];
 
@@ -41,14 +48,20 @@ fn module(rng: &mut Rng, syntax_errors: bool) -> String {
         let snippet = match rng.below(13) {
             0 => format!("def {n}():\n    return {m}()\n"),
             1 => format!("def {n}(x):\n    return {n}(x)\n"),
-            2 => format!("from pydantic import BaseModel\n\n\nclass {c}(BaseModel):\n    {n}: int\n"),
+            2 => {
+                format!("from pydantic import BaseModel\n\n\nclass {c}(BaseModel):\n    {n}: int\n")
+            }
             3 => format!("import enum\n\n\nclass {c}(enum.Enum):\n    {n} = 1\n"),
-            4 => format!("class {c}:\n    def {n}(self):\n        return self.{n}()\n\n    def {m}(self, unused_{m}):\n        return {c}\n"),
+            4 => format!(
+                "class {c}:\n    def {n}(self):\n        return self.{n}()\n\n    def {m}(self, unused_{m}):\n        return {c}\n"
+            ),
             5 => format!("from pkg.c import {n}\n"),
             6 => format!("{n}()\n"),
             7 => format!("print({c}.{n})\n"),
             8 => format!("{n} = 1  # noqa: V107\n"),
-            9 => format!("import pytest\n\n\n@pytest.fixture\ndef {n}():\n    return 1\n\n\ndef test_{m}({n}):\n    pass\n"),
+            9 => format!(
+                "import pytest\n\n\n@pytest.fixture\ndef {n}():\n    return 1\n\n\ndef test_{m}({n}):\n    pass\n"
+            ),
             10 => format!("def {n}():\n    return 1\n    {m}()\n"),
             11 if syntax_errors => "def broken(:\n".to_string(),
             _ => format!("from .d import {n} as {m}\nprint({m})\n"),
@@ -60,7 +73,10 @@ fn module(rng: &mut Rng, syntax_errors: bool) -> String {
 }
 
 fn seeds() -> std::ops::RangeInclusive<u64> {
-    1..=std::env::var("CONDOR_TEST_SEEDS").ok().and_then(|s| s.parse().ok()).unwrap_or(8)
+    1..=std::env::var("CONDOR_TEST_SEEDS")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(8)
 }
 
 fn project(name: &str) -> PathBuf {
@@ -79,7 +95,11 @@ fn write(dir: &Path, file: &str, text: &str) {
 fn oneshot(dir: &Path) -> (i32, String, String) {
     let mut out = Output::default();
     let code = run(&[".".to_string()], dir, &mut out);
-    (code, String::from_utf8(out.stdout).unwrap(), String::from_utf8(out.stderr).unwrap())
+    (
+        code,
+        String::from_utf8(out.stdout).unwrap(),
+        String::from_utf8(out.stderr).unwrap(),
+    )
 }
 
 #[test]
@@ -96,7 +116,11 @@ fn query_matches_a_full_scan_after_every_edit() {
                 }
                 1 => {
                     let ignore = rng.pick(&NAMES);
-                    write(&dir, "pyproject.toml", &format!("[tool.condor]\nignore_names = [\"{ignore}\"]\n"));
+                    write(
+                        &dir,
+                        "pyproject.toml",
+                        &format!("[tool.condor]\nignore_names = [\"{ignore}\"]\n"),
+                    );
                 }
                 2 => {
                     let _ = std::fs::remove_file(dir.join("pyproject.toml"));
@@ -104,7 +128,14 @@ fn query_matches_a_full_scan_after_every_edit() {
                 3 => {
                     // Same size, different content.
                     if let Ok(text) = std::fs::read_to_string(dir.join(file)) {
-                        let swapped: String = text.chars().map(|c| match c { 'a' => 'o', 'o' => 'a', c => c }).collect();
+                        let swapped: String = text
+                            .chars()
+                            .map(|c| match c {
+                                'a' => 'o',
+                                'o' => 'a',
+                                c => c,
+                            })
+                            .collect();
                         write(&dir, file, &swapped);
                     }
                 }
@@ -112,7 +143,11 @@ fn query_matches_a_full_scan_after_every_edit() {
             }
             let mut out = Output::default();
             let code = engines.query(&[], &dir, &mut out);
-            let got = (code, String::from_utf8(out.stdout).unwrap(), String::from_utf8(out.stderr).unwrap());
+            let got = (
+                code,
+                String::from_utf8(out.stdout).unwrap(),
+                String::from_utf8(out.stderr).unwrap(),
+            );
             assert_eq!(got, oneshot(&dir), "seed {seed}, step {step}");
         }
     }
@@ -124,7 +159,10 @@ fn editor_buffers_match_a_full_scan_of_their_contents() {
         let disk = project(&format!("incremental_disk_{seed}"));
         let mirror = project(&format!("incremental_mirror_{seed}"));
         let mut rng = Rng(seed.wrapping_mul(0xD1B5_4A32_D192_ED03));
-        let config = condor::config::Config { paths: vec![".".into()], ..Default::default() };
+        let config = condor::config::Config {
+            paths: vec![".".into()],
+            ..Default::default()
+        };
         let mut engine = Engine::new(config.clone(), &disk).unwrap();
         for step in 0..60 {
             let file = FILES[rng.below(FILES.len())];
@@ -156,8 +194,10 @@ fn editor_buffers_match_a_full_scan_of_their_contents() {
             }
             engine.refresh(true).unwrap();
             let analysis = engine.analyze(&mut Output::default(), true).unwrap();
-            let got: Vec<String> =
-                select(&analysis, &config, &disk).iter().map(|i| i.report(&disk, false) + "\n").collect();
+            let got: Vec<String> = select(&analysis, &config, &disk)
+                .iter()
+                .map(|i| i.report(&disk, false) + "\n")
+                .collect();
             let (_, expected, _) = oneshot(&mirror);
             assert_eq!(got.join(""), expected, "seed {seed}, step {step}");
         }

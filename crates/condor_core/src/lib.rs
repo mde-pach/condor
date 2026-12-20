@@ -13,7 +13,9 @@ pub mod project;
 use std::path::Path;
 
 pub use item::{Item, ItemKind};
-pub use project::{Analysis, ClassFacts, Decorator, FileScan, FunctionFacts, Stream, WhitelistEntry};
+pub use project::{
+    Analysis, ClassFacts, Decorator, FileScan, FunctionFacts, Stream, WhitelistEntry,
+};
 
 /// What a language front end needs to know to scan a file.
 #[derive(Clone, Debug, Default)]

@@ -33,7 +33,11 @@ pub fn universal_newlines(text: String) -> String {
 }
 
 fn first_lines(bytes: &[u8]) -> (&[u8], &[u8]) {
-    let split = |b: &'_ [u8]| -> usize { b.iter().position(|&c| c == b'\n').map_or(b.len(), |p| p + 1) };
+    let split = |b: &'_ [u8]| -> usize {
+        b.iter()
+            .position(|&c| c == b'\n')
+            .map_or(b.len(), |p| p + 1)
+    };
     let n1 = split(bytes);
     let n2 = split(&bytes[n1..]);
     (&bytes[..n1], &bytes[n1..n1 + n2])
@@ -62,13 +66,20 @@ fn detect_encoding(bytes: &[u8]) -> Result<(String, &[u8]), DecodeError> {
 }
 
 fn find_cookie(line: &[u8], bom: bool) -> Result<Option<String>, DecodeError> {
-    let Some(caps) = COOKIE_RE.captures(line) else { return Ok(None) };
+    let Some(caps) = COOKIE_RE.captures(line) else {
+        return Ok(None);
+    };
     // The match is ASCII (`(?-u)`), so this cannot fail.
     let raw = std::str::from_utf8(&caps[1]).unwrap_or_default();
     // `\w` with re.ASCII.
-    if !raw.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.')) {
-        let ascii: String =
-            raw.chars().take_while(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.')).collect();
+    if !raw
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
+    {
+        let ascii: String = raw
+            .chars()
+            .take_while(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
+            .collect();
         return check_codec(&ascii, bom).map(Some);
     }
     check_codec(raw, bom).map(Some)
@@ -87,7 +98,12 @@ fn check_codec(raw: &str, bom: bool) -> Result<String, DecodeError> {
 
 /// `tokenize._get_normal_name`.
 fn normal_name(orig: &str) -> String {
-    let enc: String = orig.chars().take(12).collect::<String>().to_lowercase().replace('_', "-");
+    let enc: String = orig
+        .chars()
+        .take(12)
+        .collect::<String>()
+        .to_lowercase()
+        .replace('_', "-");
     if enc == "utf-8" || enc.starts_with("utf-8-") {
         return "utf-8".into();
     }
@@ -113,12 +129,19 @@ fn codec(name: &str) -> Option<Codec> {
     let norm: String = name
         .to_lowercase()
         .chars()
-        .map(|c| if c.is_ascii_alphanumeric() || c == '.' { c } else { '_' })
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '.' {
+                c
+            } else {
+                '_'
+            }
+        })
         .collect();
     let norm = norm.trim_matches('_');
     match norm {
         "utf_8" | "utf8" | "u8" | "utf" | "cp65001" => return Some(Codec::Utf8),
-        "latin_1" | "latin1" | "iso_8859_1" | "iso8859_1" | "8859" | "cp819" | "latin" | "l1" | "iso_ir_100" => {
+        "latin_1" | "latin1" | "iso_8859_1" | "iso8859_1" | "8859" | "cp819" | "latin" | "l1"
+        | "iso_ir_100" => {
             return Some(Codec::Latin1);
         }
         "ascii" | "us_ascii" | "646" | "us" | "ansi_x3.4_1968" | "ansi_x3_4_1968" | "iso646_us" => {
@@ -141,7 +164,8 @@ fn codec(name: &str) -> Option<Codec> {
         // GBK contains GB2312.
         "cp932" | "ms932" | "mskanji" | "ms_kanji" => "shift_jis",
         "cp949" | "ms949" | "uhc" => "euc-kr",
-        "gb2312" | "chinese" | "euc_cn" | "euccn" | "eucgb2312_cn" | "gb2312_1980" | "gb2312_80" | "iso_ir_58" => "gbk",
+        "gb2312" | "chinese" | "euc_cn" | "euccn" | "eucgb2312_cn" | "gb2312_1980"
+        | "gb2312_80" | "iso_ir_58" => "gbk",
         "gbk" | "cp936" | "ms936" => "gbk",
         "gb18030" => "gb18030",
         "big5" | "big5_tw" | "csbig5" => "big5",
@@ -165,15 +189,26 @@ fn decode(encoding: &str, body: &[u8]) -> Result<String, DecodeError> {
         }
         Codec::Cp1252 => {
             // Python leaves these five bytes undefined; WHATWG maps them to C1 controls.
-            if body.iter().any(|b| matches!(b, 0x81 | 0x8d | 0x8f | 0x90 | 0x9d)) {
+            if body
+                .iter()
+                .any(|b| matches!(b, 0x81 | 0x8d | 0x8f | 0x90 | 0x9d))
+            {
                 return Err(err("character maps to <undefined>"));
             }
             let (text, had_errors) = encoding_rs::WINDOWS_1252.decode_without_bom_handling(body);
-            if had_errors { Err(err("invalid data")) } else { Ok(text.into_owned()) }
+            if had_errors {
+                Err(err("invalid data"))
+            } else {
+                Ok(text.into_owned())
+            }
         }
         Codec::Other(enc) => {
             let (text, had_errors) = enc.decode_without_bom_handling(body);
-            if had_errors { Err(err("invalid data")) } else { Ok(text.into_owned()) }
+            if had_errors {
+                Err(err("invalid data"))
+            } else {
+                Ok(text.into_owned())
+            }
         }
     }
 }
@@ -184,7 +219,10 @@ mod tests {
 
     #[test]
     fn decoding() {
-        assert_eq!(decode_source(b"# -*- coding: latin-1 -*-\nx = '\xe9'\n").unwrap(), "# -*- coding: latin-1 -*-\nx = '\u{e9}'\n");
+        assert_eq!(
+            decode_source(b"# -*- coding: latin-1 -*-\nx = '\xe9'\n").unwrap(),
+            "# -*- coding: latin-1 -*-\nx = '\u{e9}'\n"
+        );
         assert_eq!(decode_source(b"\xef\xbb\xbfx = 1\r\n").unwrap(), "x = 1\n");
         assert!(decode_source(b"x = '\xe9'\n").is_err());
     }

@@ -190,7 +190,9 @@ pub struct Consumers {
 fn selectors<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
     let list = Vec::<String>::deserialize(d)?;
     if list.is_empty() {
-        return Err(serde::de::Error::custom("an empty list selects nothing; leave the key out instead"));
+        return Err(serde::de::Error::custom(
+            "an empty list selects nothing; leave the key out instead",
+        ));
     }
     Ok(list)
 }
@@ -213,9 +215,12 @@ pub fn format_of(path: &Path) -> Option<&'static str> {
 pub fn parse(path: &str, content: &str) -> Result<Plugin, String> {
     let plugin: Plugin = match format_of(Path::new(path)) {
         Some("json") => {
-            let value: serde_json::Value = serde_json::from_str(content).map_err(|e| format!("{path}: {e}"))?;
+            let value: serde_json::Value =
+                serde_json::from_str(content).map_err(|e| format!("{path}: {e}"))?;
             if !value.is_object() {
-                return Err(format!("{path}: a plugin is a JSON object with a \"plugin\" key"));
+                return Err(format!(
+                    "{path}: a plugin is a JSON object with a \"plugin\" key"
+                ));
             }
             serde_json::from_value(value).map_err(|e| format!("{path}: {e}"))?
         }
@@ -230,18 +235,51 @@ fn validate(p: &Plugin) -> Result<(), String> {
     if p.plugin.name.trim().is_empty() {
         return Err("the plugin needs a name".into());
     }
-    if let Some(m) = p.plugin.when_imported.iter().find(|m| m.contains('.') || m.trim().is_empty()) {
-        return Err(format!("when_imported takes top-level module names (\"{}\" for \"{m}\")", m.split('.').next().unwrap_or(m)));
+    if let Some(m) = p
+        .plugin
+        .when_imported
+        .iter()
+        .find(|m| m.contains('.') || m.trim().is_empty())
+    {
+        return Err(format!(
+            "when_imported takes top-level module names (\"{}\" for \"{m}\")",
+            m.split('.').next().unwrap_or(m)
+        ));
     }
     let patterns = p
         .used
         .iter()
-        .flat_map(|r| [&r.decorated_by, &r.names, &r.in_classes_inheriting, &r.in_classes_based_on, &r.inherits])
-        .chain(p.fields_used.iter().flat_map(|r| [&r.decorated_by, &r.names, &r.inherits, &r.attributes]))
-        .chain(p.parameters_used.iter().flat_map(|r| [&r.decorated_by, &r.names, &r.in_classes_inheriting, &r.in_classes_based_on]))
+        .flat_map(|r| {
+            [
+                &r.decorated_by,
+                &r.names,
+                &r.in_classes_inheriting,
+                &r.in_classes_based_on,
+                &r.inherits,
+            ]
+        })
+        .chain(
+            p.fields_used
+                .iter()
+                .flat_map(|r| [&r.decorated_by, &r.names, &r.inherits, &r.attributes]),
+        )
+        .chain(p.parameters_used.iter().flat_map(|r| {
+            [
+                &r.decorated_by,
+                &r.names,
+                &r.in_classes_inheriting,
+                &r.in_classes_based_on,
+            ]
+        }))
         .chain(p.variables_used.iter().flat_map(|r| [&r.names, &r.modules]))
         .chain(p.injected_by_name.iter().flat_map(|r| {
-            [&r.providers.decorated_by, &r.providers.names, &r.consumers.names, &r.consumers.files, &r.requested_by_calls]
+            [
+                &r.providers.decorated_by,
+                &r.providers.names,
+                &r.consumers.names,
+                &r.consumers.files,
+                &r.requested_by_calls,
+            ]
         }))
         .flatten();
     for pattern in patterns {
@@ -264,7 +302,11 @@ fn validate(p: &Plugin) -> Result<(), String> {
         }
     }
     for r in &p.parameters_used {
-        if r.decorated_by.is_empty() && r.names.is_empty() && r.in_classes_inheriting.is_empty() && r.in_classes_based_on.is_empty() {
+        if r.decorated_by.is_empty()
+            && r.names.is_empty()
+            && r.in_classes_inheriting.is_empty()
+            && r.in_classes_based_on.is_empty()
+        {
             return Err("a [[parameters_used]] rule needs at least one selector".into());
         }
     }
@@ -308,7 +350,9 @@ mod bundled {
 pub fn bundled() -> Vec<Plugin> {
     bundled::PLUGINS
         .iter()
-        .map(|(path, content)| parse(path, content).unwrap_or_else(|e| panic!("bundled plugin is invalid: {e}")))
+        .map(|(path, content)| {
+            parse(path, content).unwrap_or_else(|e| panic!("bundled plugin is invalid: {e}"))
+        })
         .collect()
 }
 
@@ -319,8 +363,11 @@ pub fn bundled_paths() -> impl Iterator<Item = &'static str> {
 
 /// Every `requested_by_calls` pattern, for the scanner.
 pub fn call_hints(plugins: &[Plugin]) -> PatternSet {
-    let patterns: Vec<&String> =
-        plugins.iter().flat_map(|p| &p.injected_by_name).flat_map(|r| &r.requested_by_calls).collect();
+    let patterns: Vec<&String> = plugins
+        .iter()
+        .flat_map(|p| &p.injected_by_name)
+        .flat_map(|r| &r.requested_by_calls)
+        .collect();
     PatternSet::new(&patterns)
 }
 
@@ -332,7 +379,10 @@ struct Selector {
 
 impl Selector {
     fn new(raw: &[String]) -> Selector {
-        Selector { patterns: PatternSet::new(raw), raw: raw.to_vec() }
+        Selector {
+            patterns: PatternSet::new(raw),
+            raw: raw.to_vec(),
+        }
     }
 
     fn is_empty(&self) -> bool {
@@ -386,10 +436,19 @@ impl<'a> Hierarchy<'a> {
             let mut names: FxHashMap<&str, Vec<usize>> = FxHashMap::default();
             for (ci, c) in scan.classes.iter().enumerate() {
                 names.entry(c.name.as_str()).or_default().push(ci);
-                hierarchy.global.entry(c.name.as_str()).or_default().push((si, ci));
+                hierarchy
+                    .global
+                    .entry(c.name.as_str())
+                    .or_default()
+                    .push((si, ci));
             }
             hierarchy.local.push(names);
-            hierarchy.aliases.push(scan.aliases.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect());
+            hierarchy.aliases.push(
+                scan.aliases
+                    .iter()
+                    .map(|(k, v)| (k.as_str(), v.as_str()))
+                    .collect(),
+            );
             if let Some(file) = scan.file.as_deref() {
                 hierarchy.paths.insert(file, si);
                 for module in condor_core::paths::module_names(file) {
@@ -400,8 +459,11 @@ impl<'a> Hierarchy<'a> {
         let mut bases = FxHashMap::default();
         for (si, scan) in analysis.scans.iter().enumerate() {
             for (ci, c) in scan.classes.iter().enumerate() {
-                let resolved: Vec<ClassId> =
-                    c.bases.iter().flat_map(|b| hierarchy.resolve(si, b, Some(ci), 0)).collect();
+                let resolved: Vec<ClassId> = c
+                    .bases
+                    .iter()
+                    .flat_map(|b| hierarchy.resolve(si, b, Some(ci), 0))
+                    .collect();
                 if !resolved.is_empty() {
                     bases.insert((si, ci), resolved);
                 }
@@ -418,17 +480,28 @@ impl<'a> Hierarchy<'a> {
     /// The class named `name` that file `si` exports: a top-level one, else
     /// any of that name in the file.
     fn named(&self, si: usize, name: &str) -> Vec<ClassId> {
-        let Some(found) = self.local[si].get(name) else { return Vec::new() };
-        let top: Vec<ClassId> =
-            found.iter().filter(|&&ci| self.analysis.scans[si].classes[ci].class.is_none()).map(|&ci| (si, ci)).collect();
-        if top.is_empty() { found.iter().map(|&ci| (si, ci)).collect() } else { top }
+        let Some(found) = self.local[si].get(name) else {
+            return Vec::new();
+        };
+        let top: Vec<ClassId> = found
+            .iter()
+            .filter(|&&ci| self.analysis.scans[si].classes[ci].class.is_none())
+            .map(|&ci| (si, ci))
+            .collect();
+        if top.is_empty() {
+            found.iter().map(|&ci| (si, ci)).collect()
+        } else {
+            top
+        }
     }
 
     /// The class a bare base name in class `before` of file `si` refers to:
     /// the nearest one of that name defined before it (each test function
     /// may define its own `class C`), else any in the file.
     fn named_before(&self, si: usize, name: &str, before: Option<usize>) -> Vec<ClassId> {
-        let Some(found) = self.local[si].get(name) else { return Vec::new() };
+        let Some(found) = self.local[si].get(name) else {
+            return Vec::new();
+        };
         match before.and_then(|b| found.iter().rev().find(|&&ci| ci < b)) {
             Some(&ci) => vec![(si, ci)],
             None => self.named(si, name),
@@ -451,17 +524,27 @@ impl<'a> Hierarchy<'a> {
             let level = 1 + rest.len() - rest.trim_start_matches('.').len();
             let rest = rest.trim_start_matches('.');
             let (module, name) = rest.rsplit_once('.').unwrap_or(("", rest));
-            let Some(mut dir) = self.analysis.scans[si].file.as_deref().and_then(Path::parent) else {
+            let Some(mut dir) = self.analysis.scans[si]
+                .file
+                .as_deref()
+                .and_then(Path::parent)
+            else {
                 return self.by_name(name);
             };
             for _ in 1..level {
                 dir = dir.parent().unwrap_or(dir);
             }
-            let module_dir = module.split('.').filter(|p| !p.is_empty()).fold(dir.to_path_buf(), |d, p| d.join(p));
+            let module_dir = module
+                .split('.')
+                .filter(|p| !p.is_empty())
+                .fold(dir.to_path_buf(), |d, p| d.join(p));
             let candidates = if module.is_empty() {
                 vec![dir.join("__init__.py")]
             } else {
-                vec![module_dir.with_extension("py"), module_dir.join("__init__.py")]
+                vec![
+                    module_dir.with_extension("py"),
+                    module_dir.join("__init__.py"),
+                ]
             };
             for file in &candidates {
                 if let Some(&target) = self.paths.get(file.as_path()) {
@@ -485,7 +568,10 @@ impl<'a> Hierarchy<'a> {
                 }
             }
             Some((module, name)) => match self.modules.get(module) {
-                Some(files) => files.iter().flat_map(|&f| self.exported(f, name, depth)).collect(),
+                Some(files) => files
+                    .iter()
+                    .flat_map(|&f| self.exported(f, name, depth))
+                    .collect(),
                 None => Vec::new(),
             },
         }
@@ -502,12 +588,21 @@ impl<'a> Hierarchy<'a> {
         if let Some(target) = self.aliases[si].get(name) {
             return self.resolve(si, target, None, depth + 1);
         }
-        if self.analysis.scans[si].star_import { self.by_name(name) } else { Vec::new() }
+        if self.analysis.scans[si].star_import {
+            self.by_name(name)
+        } else {
+            Vec::new()
+        }
     }
 
     /// Whether class `start` matches `direct` itself or through any of its
     /// project bases. Iterative, so deep hierarchies cannot overflow.
-    fn reaches(&self, start: ClassId, direct: &dyn Fn(ClassId) -> bool, memo: &mut FxHashMap<ClassId, bool>) -> bool {
+    fn reaches(
+        &self,
+        start: ClassId,
+        direct: &dyn Fn(ClassId) -> bool,
+        memo: &mut FxHashMap<ClassId, bool>,
+    ) -> bool {
         let mut stack = vec![(start, false)];
         let mut open: FxHashSet<ClassId> = FxHashSet::default();
         while let Some((node, expanded)) = stack.pop() {
@@ -524,7 +619,12 @@ impl<'a> Hierarchy<'a> {
                 memo.insert(node, true);
             } else if open.insert(node) {
                 stack.push((node, true));
-                stack.extend(bases.iter().filter(|b| !memo.contains_key(b) && !open.contains(b)).map(|&b| (b, false)));
+                stack.extend(
+                    bases
+                        .iter()
+                        .filter(|b| !memo.contains_key(b) && !open.contains(b))
+                        .map(|&b| (b, false)),
+                );
             }
         }
         memo.get(&start).copied().unwrap_or(false)
@@ -558,12 +658,20 @@ impl<'p> Gate<'p> {
     }
 
     fn decorator(&self, si: usize, d: &Decorator) -> bool {
-        self.open[si] || d.imported || self.modules.iter().any(|m| d.name.strip_prefix(m.as_str()).is_some_and(|r| r.starts_with('.')))
+        self.open[si]
+            || d.imported
+            || self.modules.iter().any(|m| {
+                d.name
+                    .strip_prefix(m.as_str())
+                    .is_some_and(|r| r.starts_with('.'))
+            })
     }
 
     /// `selector` matches one of `decorators` in file `si`.
     fn decorated(&self, si: usize, selector: &Selector, decorators: &[Decorator]) -> bool {
-        decorators.iter().any(|d| selector.matches(&d.name) && self.decorator(si, d))
+        decorators
+            .iter()
+            .any(|d| selector.matches(&d.name) && self.decorator(si, d))
     }
 }
 
@@ -581,7 +689,12 @@ struct ClassMatcher<'h, 'a> {
 }
 
 impl<'h, 'a> ClassMatcher<'h, 'a> {
-    fn new(hierarchy: &'h Hierarchy<'a>, gate: &'h Gate<'h>, decorated_by: &[String], inherits: &[String]) -> Self {
+    fn new(
+        hierarchy: &'h Hierarchy<'a>,
+        gate: &'h Gate<'h>,
+        decorated_by: &[String],
+        inherits: &[String],
+    ) -> Self {
         ClassMatcher {
             hierarchy,
             gate,
@@ -605,7 +718,10 @@ impl<'h, 'a> ClassMatcher<'h, 'a> {
 
     /// Whether class `id` matches, by name or through its hierarchy.
     fn matches(&mut self, id: ClassId) -> bool {
-        if !self.names.is_empty() && self.names.matches(&self.hierarchy.class(id).name) && self.gate.file(id.0) {
+        if !self.names.is_empty()
+            && self.names.matches(&self.hierarchy.class(id).name)
+            && self.gate.file(id.0)
+        {
             return true;
         }
         if self.decorated_by.is_empty() && self.inherits.is_empty() {
@@ -615,7 +731,12 @@ impl<'h, 'a> ClassMatcher<'h, 'a> {
     }
 
     fn matches_id(&mut self, id: ClassId) -> bool {
-        let (hierarchy, gate, decorated_by, inherits) = (self.hierarchy, self.gate, &self.decorated_by, &self.inherits);
+        let (hierarchy, gate, decorated_by, inherits) = (
+            self.hierarchy,
+            self.gate,
+            &self.decorated_by,
+            &self.inherits,
+        );
         let direct = |id: ClassId| {
             let c = hierarchy.class(id);
             (!decorated_by.is_empty() && gate.decorated(id.0, decorated_by, &c.decorators))
@@ -633,10 +754,17 @@ fn file_matches(patterns: &[String], path: &Path) -> bool {
         return true;
     }
     let full = path.to_string_lossy();
-    let file = path.file_name().map(|f| f.to_string_lossy()).unwrap_or_default();
+    let file = path
+        .file_name()
+        .map(|f| f.to_string_lossy())
+        .unwrap_or_default();
     patterns.iter().any(|p| {
         let pat = condor_core::fnmatch::Pattern::new(p);
-        if p.contains('/') { pat.matches_case(&full) } else { pat.matches_case(&file) }
+        if p.contains('/') {
+            pat.matches_case(&full)
+        } else {
+            pat.matches_case(&file)
+        }
     })
 }
 
@@ -700,7 +828,11 @@ pub fn explain(analysis: &Analysis, plugins: &[Plugin]) -> Vec<(condor_core::Ite
         .into_iter()
         .map(|((si, ii), (plugin, kind, rule))| {
             let item = analysis.scans[si].items[ii].clone();
-            ((si, ii), item, format!("{}: {kind}[{rule}]", plugins[plugin].plugin.name))
+            (
+                (si, ii),
+                item,
+                format!("{}: {kind}[{rule}]", plugins[plugin].plugin.name),
+            )
         })
         .collect();
     out.sort_by_key(|(at, _, _)| *at);
@@ -713,19 +845,35 @@ type Why = (usize, &'static str, usize);
 /// The items to remove, by (scan index, item index).
 fn removals(analysis: &Analysis, plugins: &[Plugin]) -> FxHashMap<(usize, usize), Why> {
     let mut remove: FxHashMap<(usize, usize), Why> = FxHashMap::default();
-    let imported: FxHashSet<&str> = analysis.scans.iter().flat_map(|s| s.imports.iter().map(String::as_str)).collect();
+    let imported: FxHashSet<&str> = analysis
+        .scans
+        .iter()
+        .flat_map(|s| s.imports.iter().map(String::as_str))
+        .collect();
     let active: Vec<(usize, &Plugin)> = plugins
         .iter()
         .enumerate()
-        .filter(|(_, p)| p.plugin.when_imported.is_empty() || p.plugin.when_imported.iter().any(|m| imported.contains(m.as_str())))
+        .filter(|(_, p)| {
+            p.plugin.when_imported.is_empty()
+                || p.plugin
+                    .when_imported
+                    .iter()
+                    .any(|m| imported.contains(m.as_str()))
+        })
         .collect();
     if active.is_empty() {
         return remove;
     }
     let hierarchy = Hierarchy::new(analysis);
     // The project's directory, for `variables_used` rules naming modules.
-    let named_modules = active.iter().any(|(_, p)| p.variables_used.iter().any(|r| !r.modules.is_empty()));
-    let root = if named_modules { common_root(analysis) } else { None };
+    let named_modules = active
+        .iter()
+        .any(|(_, p)| p.variables_used.iter().any(|r| !r.modules.is_empty()));
+    let root = if named_modules {
+        common_root(analysis)
+    } else {
+        None
+    };
 
     for &(pi, plugin) in &active {
         let gate = Gate::new(analysis, plugin);
@@ -735,18 +883,24 @@ fn removals(analysis: &Analysis, plugins: &[Plugin]) -> FxHashMap<(usize, usize)
         for (ri, rule) in plugin.used.iter().enumerate() {
             let decorated_by = Selector::new(&rule.decorated_by);
             let names = Selector::new(&rule.names);
-            let mut in_classes = ClassMatcher::new(&hierarchy, &gate, &[], &rule.in_classes_inheriting);
-            let mut based_on = ClassMatcher::new(&hierarchy, &gate, &[], &rule.in_classes_based_on).direct_only();
+            let mut in_classes =
+                ClassMatcher::new(&hierarchy, &gate, &[], &rule.in_classes_inheriting);
+            let mut based_on =
+                ClassMatcher::new(&hierarchy, &gate, &[], &rule.in_classes_based_on).direct_only();
             let mut classes = ClassMatcher::new(&hierarchy, &gate, &[], &rule.inherits);
-            let methods = !rule.in_classes_inheriting.is_empty() || !rule.in_classes_based_on.is_empty();
+            let methods =
+                !rule.in_classes_inheriting.is_empty() || !rule.in_classes_based_on.is_empty();
             for (si, scan) in analysis.scans.iter().enumerate() {
                 // Without a class hierarchy to follow, the rule applies
                 // where the framework is in use.
                 let anchored = methods || !rule.inherits.is_empty();
-                let names_ok = |name: &str| names.is_empty() || (names.matches(name) && (anchored || gate.file(si)));
+                let names_ok = |name: &str| {
+                    names.is_empty() || (names.matches(name) && (anchored || gate.file(si)))
+                };
                 if rule.inherits.is_empty() {
                     for f in &scan.functions {
-                        let ok = (decorated_by.is_empty() || gate.decorated(si, &decorated_by, &f.decorators))
+                        let ok = (decorated_by.is_empty()
+                            || gate.decorated(si, &decorated_by, &f.decorators))
                             && names_ok(&f.name)
                             && (rule.in_classes_inheriting.is_empty()
                                 || f.class.is_some_and(|ci| in_classes.matches((si, ci))))
@@ -759,7 +913,8 @@ fn removals(analysis: &Analysis, plugins: &[Plugin]) -> FxHashMap<(usize, usize)
                 }
                 if !methods {
                     for (ci, c) in scan.classes.iter().enumerate() {
-                        let ok = (decorated_by.is_empty() || gate.decorated(si, &decorated_by, &c.decorators))
+                        let ok = (decorated_by.is_empty()
+                            || gate.decorated(si, &decorated_by, &c.decorators))
                             && names_ok(&c.name)
                             && (rule.inherits.is_empty() || classes.matches_id((si, ci)));
                         if ok && let Some(i) = c.item {
@@ -772,7 +927,8 @@ fn removals(analysis: &Analysis, plugins: &[Plugin]) -> FxHashMap<(usize, usize)
 
         for (ri, rule) in plugin.fields_used.iter().enumerate() {
             let mut matcher =
-                ClassMatcher::new(&hierarchy, &gate, &rule.decorated_by, &rule.inherits).with_names(&rule.names);
+                ClassMatcher::new(&hierarchy, &gate, &rule.decorated_by, &rule.inherits)
+                    .with_names(&rule.names);
             let attributes = Selector::new(&rule.attributes);
             for (si, scan) in analysis.scans.iter().enumerate() {
                 for (ci, class) in scan.classes.iter().enumerate() {
@@ -781,7 +937,9 @@ fn removals(analysis: &Analysis, plugins: &[Plugin]) -> FxHashMap<(usize, usize)
                     }
                     for &ii in &class.fields {
                         let item = &scan.items[ii];
-                        if rule.fields.selects(item.tag) && (attributes.is_empty() || attributes.matches(&item.name)) {
+                        if rule.fields.selects(item.tag)
+                            && (attributes.is_empty() || attributes.matches(&item.name))
+                        {
                             mark((si, ii), "fields_used", ri);
                         }
                     }
@@ -792,13 +950,18 @@ fn removals(analysis: &Analysis, plugins: &[Plugin]) -> FxHashMap<(usize, usize)
         for (ri, rule) in plugin.parameters_used.iter().enumerate() {
             let decorated_by = Selector::new(&rule.decorated_by);
             let names = Selector::new(&rule.names);
-            let mut in_classes = ClassMatcher::new(&hierarchy, &gate, &[], &rule.in_classes_inheriting);
-            let mut based_on = ClassMatcher::new(&hierarchy, &gate, &[], &rule.in_classes_based_on).direct_only();
-            let anchored = !rule.in_classes_inheriting.is_empty() || !rule.in_classes_based_on.is_empty();
+            let mut in_classes =
+                ClassMatcher::new(&hierarchy, &gate, &[], &rule.in_classes_inheriting);
+            let mut based_on =
+                ClassMatcher::new(&hierarchy, &gate, &[], &rule.in_classes_based_on).direct_only();
+            let anchored =
+                !rule.in_classes_inheriting.is_empty() || !rule.in_classes_based_on.is_empty();
             for (si, scan) in analysis.scans.iter().enumerate() {
                 for f in &scan.functions {
-                    let ok = (decorated_by.is_empty() || gate.decorated(si, &decorated_by, &f.decorators))
-                        && (names.is_empty() || (names.matches(&f.name) && (anchored || gate.file(si))))
+                    let ok = (decorated_by.is_empty()
+                        || gate.decorated(si, &decorated_by, &f.decorators))
+                        && (names.is_empty()
+                            || (names.matches(&f.name) && (anchored || gate.file(si))))
                         && (rule.in_classes_inheriting.is_empty()
                             || f.class.is_some_and(|ci| in_classes.matches((si, ci))))
                         && (rule.in_classes_based_on.is_empty()
@@ -857,7 +1020,11 @@ fn injected(analysis: &Analysis, rule: &InjectedRule) -> Vec<(usize, usize)> {
         (!providers_by.is_empty() && providers_by.any_decorator(&f.decorators))
             || (!provider_names.is_empty() && provider_names.matches(&f.name))
     };
-    let mut requested: FxHashSet<&str> = analysis.scans.iter().flat_map(|s| s.requested.iter().map(String::as_str)).collect();
+    let mut requested: FxHashSet<&str> = analysis
+        .scans
+        .iter()
+        .flat_map(|s| s.requested.iter().map(String::as_str))
+        .collect();
     let mut providers: Vec<(usize, &FunctionFacts)> = Vec::new();
     for (si, scan) in analysis.scans.iter().enumerate() {
         let path = scan.file.as_deref();
@@ -879,7 +1046,8 @@ fn injected(analysis: &Analysis, rule: &InjectedRule) -> Vec<(usize, usize)> {
     for (si, f) in providers {
         let decorator = f.decorators.iter().find(|d| providers_by.matches(&d.name));
         let keyword = |k: &Option<String>| {
-            k.as_ref().and_then(|k| decorator.and_then(|d| d.keywords.iter().find(|(name, _)| name == k)))
+            k.as_ref()
+                .and_then(|k| decorator.and_then(|d| d.keywords.iter().find(|(name, _)| name == k)))
         };
         let always = keyword(&rule.always_used_keyword).is_some_and(|(_, v)| v == "true");
         let name = keyword(&rule.name_keyword).map_or(f.name.as_str(), |(_, v)| v.as_str());

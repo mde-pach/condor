@@ -19,12 +19,19 @@ fn condor(dir: &Path, args: &[&str]) -> (i32, String) {
     let argv: Vec<String> = args.iter().map(|s| s.to_string()).collect();
     let mut out = Output::default();
     let code = run(&argv, dir, &mut out);
-    (code, native_to_slash(String::from_utf8(out.stdout).unwrap()))
+    (
+        code,
+        native_to_slash(String::from_utf8(out.stdout).unwrap()),
+    )
 }
 
 /// Reports use the platform's separator; the expected outputs use `/`.
 fn native_to_slash(text: String) -> String {
-    if cfg!(windows) { text.replace('\\', "/") } else { text }
+    if cfg!(windows) {
+        text.replace('\\', "/")
+    } else {
+        text
+    }
 }
 
 #[test]
@@ -32,13 +39,22 @@ fn i4_entry_points_are_used() {
     let dir = project(
         "entry_points",
         &[
-            ("pyproject.toml", "[project.scripts]\ntool = \"pkg.cli:main\"\n[project.entry-points.'x.plugins']\np = \"pkg.cli:Plugin.load\"\n"),
-            ("pkg/cli.py", "def main():\n    pass\n\nclass Plugin:\n    def load(self):\n        pass\n\ndef unused():\n    pass\n"),
+            (
+                "pyproject.toml",
+                "[project.scripts]\ntool = \"pkg.cli:main\"\n[project.entry-points.'x.plugins']\np = \"pkg.cli:Plugin.load\"\n",
+            ),
+            (
+                "pkg/cli.py",
+                "def main():\n    pass\n\nclass Plugin:\n    def load(self):\n        pass\n\ndef unused():\n    pass\n",
+            ),
         ],
     );
     let (code, out) = condor(&dir, &["pkg"]);
     assert_eq!(code, 3);
-    assert_eq!(out, "pkg/cli.py:8: unused function 'unused' (60% confidence)\n");
+    assert_eq!(
+        out,
+        "pkg/cli.py:8: unused function 'unused' (60% confidence)\n"
+    );
 }
 
 #[test]
@@ -84,13 +100,25 @@ fn i9_tracked_files_are_scanned_even_when_ignored() {
         "gitignore_tracked",
         &[
             (".gitignore", "env/\n"),
-            ("pkg/provider.py", "class Provider:\n    def details(self):\n        return 1\n"),
-            ("pkg/env/run.py", "from pkg.provider import Provider\nprint(Provider().details())\n"),
+            (
+                "pkg/provider.py",
+                "class Provider:\n    def details(self):\n        return 1\n",
+            ),
+            (
+                "pkg/env/run.py",
+                "from pkg.provider import Provider\nprint(Provider().details())\n",
+            ),
             ("env/lib/dep.py", "def in_venv():\n    pass\n"),
         ],
     );
     let git = |args: &[&str]| {
-        let ok = std::process::Command::new("git").args(args).current_dir(&dir).output().unwrap().status.success();
+        let ok = std::process::Command::new("git")
+            .args(args)
+            .current_dir(&dir)
+            .output()
+            .unwrap()
+            .status
+            .success();
         assert!(ok, "git {args:?}");
     };
     git(&["init", "-q"]);
@@ -104,7 +132,13 @@ fn i9_tracked_files_are_scanned_even_when_ignored() {
 fn i10_no_report_still_counts_uses() {
     let dir = project(
         "no_report",
-        &[("lib.py", "def helper():\n    pass\n"), ("scripts/run.py", "from lib import helper\nhelper()\ndef local():\n    pass\n")],
+        &[
+            ("lib.py", "def helper():\n    pass\n"),
+            (
+                "scripts/run.py",
+                "from lib import helper\nhelper()\ndef local():\n    pass\n",
+            ),
+        ],
     );
     let (code, out) = condor(&dir, &["--no-report", "scripts", "."]);
     assert_eq!((code, out.as_str()), (0, ""));
@@ -114,9 +148,15 @@ fn i10_no_report_still_counts_uses() {
 
 #[test]
 fn i11_only_kinds() {
-    let dir = project("only", &[("m.py", "import os\nx = 1\ndef f():\n    pass\n")]);
+    let dir = project(
+        "only",
+        &[("m.py", "import os\nx = 1\ndef f():\n    pass\n")],
+    );
     let (_, out) = condor(&dir, &["--only", "function,V104", "m.py"]);
-    assert_eq!(out, "m.py:1: unused import 'os' (90% confidence)\nm.py:3: unused function 'f' (60% confidence)\n");
+    assert_eq!(
+        out,
+        "m.py:1: unused import 'os' (90% confidence)\nm.py:3: unused function 'f' (60% confidence)\n"
+    );
     assert_eq!(condor(&dir, &["--only", "nonsense", "m.py"]).0, 2);
 }
 
@@ -125,8 +165,14 @@ fn condor_config_section() {
     let dir = project(
         "config_section",
         &[
-            ("pyproject.toml", "[tool.vulture]\nignore_names = [\"f\"]\n[tool.condor]\nonly = [\"import\"]\n"),
-            ("m.py", "import os\ndef f():\n    pass\ndef g():\n    pass\n"),
+            (
+                "pyproject.toml",
+                "[tool.vulture]\nignore_names = [\"f\"]\n[tool.condor]\nonly = [\"import\"]\n",
+            ),
+            (
+                "m.py",
+                "import os\ndef f():\n    pass\ndef g():\n    pass\n",
+            ),
         ],
     );
     let (_, out) = condor(&dir, &["m.py"]);
@@ -154,14 +200,24 @@ fn project_plugins_in_toml_and_json() {
         ],
     );
     let (code, out) = condor(&dir, &["app.py"]);
-    assert_eq!((code, out.as_str()), (3, "app.py:11: unused function 'dead' (60% confidence)\n"));
+    assert_eq!(
+        (code, out.as_str()),
+        (3, "app.py:11: unused function 'dead' (60% confidence)\n")
+    );
 }
 
 #[test]
 fn invalid_plugin_is_an_error() {
     let dir = project(
         "bad_plugin",
-        &[("pyproject.toml", "[tool.condor]\nplugins = [\"bad.toml\"]\n"), ("bad.toml", "[plugin]\nname = \"x\"\n[[used]]\n"), ("m.py", "")],
+        &[
+            (
+                "pyproject.toml",
+                "[tool.condor]\nplugins = [\"bad.toml\"]\n",
+            ),
+            ("bad.toml", "[plugin]\nname = \"x\"\n[[used]]\n"),
+            ("m.py", ""),
+        ],
     );
     assert_eq!(condor(&dir, &["m.py"]).0, 2);
 }
@@ -170,17 +226,30 @@ fn condor_err(dir: &Path, args: &[&str]) -> (i32, String, String) {
     let argv: Vec<String> = args.iter().map(|s| s.to_string()).collect();
     let mut out = Output::default();
     let code = run(&argv, dir, &mut out);
-    (code, String::from_utf8(out.stdout).unwrap(), String::from_utf8(out.stderr).unwrap())
+    (
+        code,
+        String::from_utf8(out.stdout).unwrap(),
+        String::from_utf8(out.stderr).unwrap(),
+    )
 }
 
 // ----- regressions found by the 0.2.0 audit --------------------------------
 
 #[test]
 fn machine_output_stays_parseable() {
-    let dir = project("machine_output", &[("dir with space/m%#.py", "def f(): pass\n"), ("bad.py", "def (:\n")]);
+    let dir = project(
+        "machine_output",
+        &[
+            ("dir with space/m%#.py", "def f(): pass\n"),
+            ("bad.py", "def (:\n"),
+        ],
+    );
     let (code, out, err) = condor_err(&dir, &["--format", "json", "-v", "."]);
     assert_eq!(code, 3);
-    assert!(serde_json::from_str::<serde_json::Value>(&out).is_ok(), "verbose lines stay off stdout");
+    assert!(
+        serde_json::from_str::<serde_json::Value>(&out).is_ok(),
+        "verbose lines stay off stdout"
+    );
     assert!(err.contains("Scanning:"));
     let (_, out, _) = condor_err(&dir, &["--format", "sarif", "."]);
     let log: serde_json::Value = serde_json::from_str(&out).unwrap();
@@ -189,14 +258,22 @@ fn machine_output_stays_parseable() {
     assert_eq!(location["uri"], "dir%20with%20space/m%25%23.py");
     assert_eq!(location["uriBaseId"], "%SRCROOT%");
     assert_eq!(run["invocations"][0]["executionSuccessful"], false);
-    assert!(run["invocations"][0]["toolExecutionNotifications"][0]["message"]["text"].as_str().unwrap().contains("bad.py"));
+    assert!(
+        run["invocations"][0]["toolExecutionNotifications"][0]["message"]["text"]
+            .as_str()
+            .unwrap()
+            .contains("bad.py")
+    );
 }
 
 #[test]
 fn option_errors() {
     let dir = project("option_errors", &[("m.py", "def f(): pass\n")]);
     assert_eq!(condor(&dir, &["--config", "missing.toml", "m.py"]).0, 2);
-    assert_eq!(condor(&dir, &["--make-whitelist", "--format", "json", "m.py"]).0, 2);
+    assert_eq!(
+        condor(&dir, &["--make-whitelist", "--format", "json", "m.py"]).0,
+        2
+    );
     assert_eq!(condor(&dir, &["--only", "Function", "m.py"]).0, 3);
     assert_eq!(condor(&dir, &["--only", ",", "m.py"]).0, 2);
     std::fs::write(dir.join("pyproject.toml"), "[tool]\ncondor = \"x\"\n").unwrap();
@@ -205,11 +282,15 @@ fn option_errors() {
 
 #[test]
 fn plugin_files() {
-    let rule = |name: &str, f: &str| format!("[plugin]\nname = \"{name}\"\n[[used]]\nnames = [\"{f}\"]\n");
+    let rule =
+        |name: &str, f: &str| format!("[plugin]\nname = \"{name}\"\n[[used]]\nnames = [\"{f}\"]\n");
     let dir = project(
         "plugin_files",
         &[
-            ("proj/pyproject.toml", "[tool.condor]\nplugins = [\"rules\"]\n"),
+            (
+                "proj/pyproject.toml",
+                "[tool.condor]\nplugins = [\"rules\"]\n",
+            ),
             ("proj/rules/nested/a.TOML", &rule("a", "f")),
             ("proj/rules/schema.json", "{}"),
             ("proj/src/m.py", "def f(): pass\ndef g(): pass\n"),
@@ -217,9 +298,16 @@ fn plugin_files() {
     );
     // Relative to the configuration file, searched recursively.
     let (code, out) = condor(&dir, &["--config", "proj/pyproject.toml", "proj/src"]);
-    assert_eq!((code, out.as_str()), (3, "proj/src/m.py:2: unused function 'g' (60% confidence)\n"));
+    assert_eq!(
+        (code, out.as_str()),
+        (3, "proj/src/m.py:2: unused function 'g' (60% confidence)\n")
+    );
     std::fs::write(dir.join("proj/rules/b.toml"), rule("a", "g")).unwrap();
-    assert_eq!(condor(&dir, &["--config", "proj/pyproject.toml", "proj/src"]).0, 2, "two plugins named a");
+    assert_eq!(
+        condor(&dir, &["--config", "proj/pyproject.toml", "proj/src"]).0,
+        2,
+        "two plugins named a"
+    );
 }
 
 #[test]
@@ -227,12 +315,24 @@ fn project_plugin_replaces_bundled_one() {
     let dir = project(
         "plugin_replace",
         &[
-            ("pyproject.toml", "[tool.condor]\nplugins = [\"enum.toml\"]\n"),
-            ("enum.toml", "[plugin]\nname = \"enum\"\n[[used]]\nnames = [\"nothing\"]\n"),
-            ("m.py", "from enum import Enum\nclass E(Enum):\n    A = 1\nprint(E)\n"),
+            (
+                "pyproject.toml",
+                "[tool.condor]\nplugins = [\"enum.toml\"]\n",
+            ),
+            (
+                "enum.toml",
+                "[plugin]\nname = \"enum\"\n[[used]]\nnames = [\"nothing\"]\n",
+            ),
+            (
+                "m.py",
+                "from enum import Enum\nclass E(Enum):\n    A = 1\nprint(E)\n",
+            ),
         ],
     );
-    assert_eq!(condor(&dir, &["m.py"]).1, "m.py:3: unused variable 'A' (60% confidence)\n");
+    assert_eq!(
+        condor(&dir, &["m.py"]).1,
+        "m.py:3: unused variable 'A' (60% confidence)\n"
+    );
 }
 
 #[test]
@@ -240,12 +340,18 @@ fn entry_points_use_their_module() {
     let dir = project(
         "entry_module",
         &[
-            ("pyproject.toml", "[project.scripts]\ntool = \"pkg.cli:main\"\n"),
+            (
+                "pyproject.toml",
+                "[project.scripts]\ntool = \"pkg.cli:main\"\n",
+            ),
             ("pkg/cli.py", "def main():\n    pass\n"),
             ("pkg/other.py", "def main():\n    pass\n"),
         ],
     );
-    assert_eq!(condor(&dir, &["pkg"]).1, "pkg/other.py:1: unused function 'main' (60% confidence)\n");
+    assert_eq!(
+        condor(&dir, &["pkg"]).1,
+        "pkg/other.py:1: unused function 'main' (60% confidence)\n"
+    );
 }
 
 #[test]
@@ -254,7 +360,10 @@ fn entry_points_and_plugins_in_one_file() {
     let dir = project(
         "entry_plugins",
         &[
-            ("pyproject.toml", "[project.scripts]\ntool = \"pkg.cli:main\"\n"),
+            (
+                "pyproject.toml",
+                "[project.scripts]\ntool = \"pkg.cli:main\"\n",
+            ),
             (
                 "pkg/cli.py",
                 "from pydantic import BaseModel\n\n\ndef main():\n    pass\n\n\nclass M(BaseModel):\n    x: int\n\n\n\
@@ -272,13 +381,21 @@ fn entry_points_and_plugins_in_one_file() {
 fn coding_cookie_in_a_latin1_comment() {
     let dir = project("cookie", &[]);
     std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("e.py"), b"# -*- coding: latin-1 -*- Soci\xe9t\xe9\nx = 1\n").unwrap();
+    std::fs::write(
+        dir.join("e.py"),
+        b"# -*- coding: latin-1 -*- Soci\xe9t\xe9\nx = 1\n",
+    )
+    .unwrap();
     assert_eq!(condor(&dir, &["e.py"]).0, 3);
 }
 
 /// The binary, for what only `main` sets up.
 fn binary(dir: &Path, args: &[&str]) -> std::process::Output {
-    std::process::Command::new(env!("CARGO_BIN_EXE_condor")).args(args).current_dir(dir).output().unwrap()
+    std::process::Command::new(env!("CARGO_BIN_EXE_condor"))
+        .args(args)
+        .current_dir(dir)
+        .output()
+        .unwrap()
 }
 
 #[test]
@@ -293,7 +410,10 @@ fn subcommand_options_are_checked() {
     let dir = project("subcommands", &[]);
     std::fs::create_dir_all(&dir).unwrap();
     assert_eq!(binary(&dir, &["server", "--bogus"]).status.code(), Some(2));
-    assert_eq!(binary(&dir, &["query", "missing.py"]).status.code(), Some(1));
+    assert_eq!(
+        binary(&dir, &["query", "missing.py"]).status.code(),
+        Some(1)
+    );
 }
 
 #[cfg(unix)]
@@ -302,8 +422,16 @@ fn missing_working_directory_is_an_error() {
     let dir = project("gone", &[]);
     std::fs::create_dir_all(&dir).unwrap();
     // Enter a directory, remove it, then start condor there.
-    let script = format!("mkdir d && cd d && rmdir ../d && exec '{}' .", env!("CARGO_BIN_EXE_condor"));
-    let out = std::process::Command::new("sh").arg("-c").arg(script).current_dir(&dir).output().unwrap();
+    let script = format!(
+        "mkdir d && cd d && rmdir ../d && exec '{}' .",
+        env!("CARGO_BIN_EXE_condor")
+    );
+    let out = std::process::Command::new("sh")
+        .arg("-c")
+        .arg(script)
+        .current_dir(&dir)
+        .output()
+        .unwrap();
     assert_eq!(out.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&out.stderr).contains("current directory"));
 }

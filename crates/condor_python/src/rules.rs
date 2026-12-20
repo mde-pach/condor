@@ -32,7 +32,11 @@ pub fn binds_name(body: &[Stmt], params: Option<&Parameters>, name: &str) -> boo
                 Stmt::ClassDef(c) => self.found |= c.name.as_str() == self.name,
                 Stmt::Import(i) => {
                     self.found |= i.names.iter().any(|a| {
-                        a.asname.as_ref().map_or(a.name.split('.').next() == Some(self.name), |n| n.as_str() == self.name)
+                        a.asname
+                            .as_ref()
+                            .map_or(a.name.split('.').next() == Some(self.name), |n| {
+                                n.as_str() == self.name
+                            })
                     })
                 }
                 Stmt::ImportFrom(i) => {
@@ -94,26 +98,33 @@ pub fn collect_imports(body: &[Stmt]) -> (FxHashMap<String, String>, Vec<String>
                             continue;
                         }
                         let local = a.asname.as_ref().unwrap_or(&a.name);
-                        self.aliases.insert(local.to_string(), format!("{prefix}{}", a.name));
+                        self.aliases
+                            .insert(local.to_string(), format!("{prefix}{}", a.name));
                     }
                 }
                 Stmt::ImportFrom(i) => {
                     let Some(module) = &i.module else { return };
-                    self.modules.push(module.split('.').next().unwrap_or(module).to_string());
+                    self.modules
+                        .push(module.split('.').next().unwrap_or(module).to_string());
                     for a in &i.names {
                         if a.name.as_str() == "*" {
                             self.star = true;
                             continue;
                         }
                         let local = a.asname.as_ref().unwrap_or(&a.name);
-                        self.aliases.insert(local.to_string(), format!("{module}.{}", a.name));
+                        self.aliases
+                            .insert(local.to_string(), format!("{module}.{}", a.name));
                     }
                 }
                 _ => visitor::walk_stmt(self, stmt),
             }
         }
     }
-    let mut v = Imports { aliases: FxHashMap::default(), modules: Vec::new(), star: false };
+    let mut v = Imports {
+        aliases: FxHashMap::default(),
+        modules: Vec::new(),
+        star: false,
+    };
     v.visit_body(body);
     v.modules.sort_unstable();
     v.modules.dedup();

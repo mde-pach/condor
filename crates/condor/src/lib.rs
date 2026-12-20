@@ -16,5 +16,8 @@ pub const PROG: &str = "condor";
 
 /// `--version` output.
 pub fn version_string() -> String {
-    format!("condor {} (vulture 2.16 compatible)", env!("CARGO_PKG_VERSION"))
+    format!(
+        "condor {} (vulture 2.16 compatible)",
+        env!("CARGO_PKG_VERSION")
+    )
 }

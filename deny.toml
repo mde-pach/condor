@@ -1,0 +1,17 @@
+# cargo deny check: run by CI (job dependencies).
+
+[advisories]
+# every advisory fails, unmaintained crates and yanked versions included
+unmaintained = "all"
+yanked = "deny"
+
+[licenses]
+# what the dependencies use today; a new license is a decision, not a silent change
+allow = ["MIT", "Apache-2.0", "BSD-3-Clause", "Unicode-3.0", "Unicode-DFS-2016"]
+
+[bans]
+multiple-versions = "allow"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

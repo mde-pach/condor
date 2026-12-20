@@ -119,7 +119,10 @@ const OPTION_STRINGS: [(&str, Action); 16] = [
 ];
 
 fn lookup(s: &str) -> Option<Action> {
-    OPTION_STRINGS.iter().find(|(o, _)| *o == s).map(|(_, a)| *a)
+    OPTION_STRINGS
+        .iter()
+        .find(|(o, _)| *o == s)
+        .map(|(_, a)| *a)
 }
 
 /// One way to read an option-like argument: `(action, option string, sep,
@@ -139,7 +142,12 @@ enum Classified {
     Optional(Vec<OptionTuple>),
 }
 
-fn tuple(action: Option<Action>, option_string: &str, sep: Option<&str>, explicit: Option<&str>) -> OptionTuple {
+fn tuple(
+    action: Option<Action>,
+    option_string: &str,
+    sep: Option<&str>,
+    explicit: Option<&str>,
+) -> OptionTuple {
     OptionTuple {
         action,
         option_string: option_string.to_string(),
@@ -160,9 +168,10 @@ fn parse_optional(arg: &str) -> Option<Vec<OptionTuple>> {
         return None;
     }
     if let Some((opt, explicit)) = arg.split_once('=')
-        && let Some(a) = lookup(opt) {
-            return Some(vec![tuple(Some(a), opt, Some("="), Some(explicit))]);
-        }
+        && let Some(a) = lookup(opt)
+    {
+        return Some(vec![tuple(Some(a), opt, Some("="), Some(explicit))]);
+    }
     let tuples = option_tuples(arg);
     if !tuples.is_empty() {
         return Some(tuples);
@@ -212,7 +221,11 @@ fn usage() -> String {
 }
 
 fn error(msg: &str) -> Exit {
-    Exit { code: 2, stdout: String::new(), stderr: format!("{}{PROG}: error: {msg}\n", usage()) }
+    Exit {
+        code: 2,
+        stdout: String::new(),
+        stderr: format!("{}{PROG}: error: {msg}\n", usage()),
+    }
 }
 
 fn action_error(action: Action, msg: &str) -> Exit {
@@ -224,13 +237,23 @@ fn action_error(action: Action, msg: &str) -> Exit {
 pub fn py_int(s: &str) -> Option<i64> {
     let s = s.trim();
     let digits = s.strip_prefix(['-', '+']).unwrap_or(s);
-    if digits.is_empty() || digits.starts_with('_') || digits.ends_with('_') || digits.contains("__") {
+    if digits.is_empty()
+        || digits.starts_with('_')
+        || digits.ends_with('_')
+        || digits.contains("__")
+    {
         return None;
     }
     if !digits.chars().all(|c| c.is_ascii_digit() || c == '_') {
         return None;
     }
-    let value: i128 = digits.replace('_', "").chars().take(20).collect::<String>().parse().ok()?;
+    let value: i128 = digits
+        .replace('_', "")
+        .chars()
+        .take(20)
+        .collect::<String>()
+        .parse()
+        .ok()?;
     let value = if s.starts_with('-') { -value } else { value };
     Some(value.clamp(i128::from(i64::MIN), i128::from(i64::MAX)) as i64)
 }
@@ -262,7 +285,10 @@ pub fn parse(argv: &[String]) -> Result<CliArgs, Exit> {
         })
         .collect();
 
-    let mut out = CliArgs { config: "pyproject.toml".to_string(), ..CliArgs::default() };
+    let mut out = CliArgs {
+        config: "pyproject.toml".to_string(),
+        ..CliArgs::default()
+    };
     let mut extras: Vec<String> = Vec::new();
     let mut paths_pending = true;
     let option_indices: Vec<usize> = (0..argv.len()).filter(|&i| pattern[i] == 'O').collect();
@@ -274,12 +300,16 @@ pub fn parse(argv: &[String]) -> Result<CliArgs, Exit> {
         if !*pending {
             return start;
         }
-        let count = pattern[start..].iter().take_while(|&&c| c == 'A' || c == '-').count();
+        let count = pattern[start..]
+            .iter()
+            .take_while(|&&c| c == 'A' || c == '-')
+            .count();
         let mut args: Vec<String> = argv[start..start + count].to_vec();
         if pattern[start..start + count].contains(&'-')
-            && let Some(pos) = args.iter().position(|a| a == "--") {
-                args.remove(pos);
-            }
+            && let Some(pos) = args.iter().position(|a| a == "--")
+        {
+            args.remove(pos);
+        }
         *pending = false;
         // An empty match leaves the default (the config file's paths).
         if !args.is_empty() {
@@ -291,7 +321,9 @@ pub fn parse(argv: &[String]) -> Result<CliArgs, Exit> {
     let mut start = 0;
     if let Some(max_option) = max_option {
         while start <= max_option {
-            let next_option = (start..=max_option).find(|i| pattern[*i] == 'O').unwrap_or(max_option + 1);
+            let next_option = (start..=max_option)
+                .find(|i| pattern[*i] == 'O')
+                .unwrap_or(max_option + 1);
             if start != next_option {
                 let end = consume_positionals(start, &mut out, &mut paths_pending);
                 if end > start {
@@ -310,7 +342,10 @@ pub fn parse(argv: &[String]) -> Result<CliArgs, Exit> {
     let stop = consume_positionals(start, &mut out, &mut paths_pending);
     extras.extend(argv[stop..].iter().cloned());
     if !extras.is_empty() {
-        return Err(error(&format!("unrecognized arguments: {}", extras.join(" "))));
+        return Err(error(&format!(
+            "unrecognized arguments: {}",
+            extras.join(" ")
+        )));
     }
     Ok(out)
 }
@@ -323,12 +358,23 @@ fn consume_optional(
     out: &mut CliArgs,
     extras: &mut Vec<String>,
 ) -> Result<usize, Exit> {
-    let Classified::Optional(tuples) = &kinds[start] else { unreachable!() };
+    let Classified::Optional(tuples) = &kinds[start] else {
+        unreachable!()
+    };
     if tuples.len() > 1 {
         let matches: Vec<&str> = tuples.iter().map(|t| t.option_string.as_str()).collect();
-        return Err(error(&format!("ambiguous option: {} could match {}", argv[start], matches.join(", "))));
+        return Err(error(&format!(
+            "ambiguous option: {} could match {}",
+            argv[start],
+            matches.join(", ")
+        )));
     }
-    let OptionTuple { mut action, mut option_string, mut sep, mut explicit_arg } = tuples[0].clone();
+    let OptionTuple {
+        mut action,
+        mut option_string,
+        mut sep,
+        mut explicit_arg,
+    } = tuples[0].clone();
     let mut taken: Vec<(Action, Vec<String>)> = Vec::new();
     let stop;
     loop {
@@ -340,7 +386,10 @@ fn consume_optional(
             let single_dash = option_string.chars().nth(1) != Some('-');
             if !act.takes_value() && single_dash && !explicit.is_empty() {
                 if sep.as_deref().is_some_and(|s| !s.is_empty()) || explicit.starts_with('-') {
-                    return Err(action_error(act, &format!("ignored explicit argument '{explicit}'")));
+                    return Err(action_error(
+                        act,
+                        &format!("ignored explicit argument '{explicit}'"),
+                    ));
                 }
                 taken.push((act, Vec::new()));
                 let first: String = explicit.chars().take(1).collect();
@@ -365,20 +414,30 @@ fn consume_optional(
                 stop = start + 1;
                 break;
             } else if act.nargs() > 1 {
-                return Err(action_error(act, &format!("expected {} arguments", act.nargs())));
+                return Err(action_error(
+                    act,
+                    &format!("expected {} arguments", act.nargs()),
+                ));
             } else if act.takes_value() {
                 taken.push((act, vec![explicit]));
                 stop = start + 1;
                 break;
             } else {
-                return Err(action_error(act, &format!("ignored explicit argument '{explicit}'")));
+                return Err(action_error(
+                    act,
+                    &format!("ignored explicit argument '{explicit}'"),
+                ));
             }
         }
         let next = start + 1;
         if act.takes_value() {
             let n = act.nargs();
             if (next..next + n).any(|i| pattern.get(i) != Some(&'A')) {
-                let expected = if n == 1 { "expected one argument".to_string() } else { format!("expected {n} arguments") };
+                let expected = if n == 1 {
+                    "expected one argument".to_string()
+                } else {
+                    format!("expected {n} arguments")
+                };
                 return Err(action_error(act, &expected));
             }
             taken.push((act, argv[next..next + n].to_vec()));
@@ -398,9 +457,19 @@ fn consume_optional(
 fn apply(act: Action, values: Vec<String>, out: &mut CliArgs) -> Result<(), Exit> {
     let csv = |v: &str| v.split(',').map(str::to_string).collect::<Vec<_>>();
     match act {
-        Action::Help => return Err(Exit { code: 0, stdout: help(), stderr: String::new() }),
+        Action::Help => {
+            return Err(Exit {
+                code: 0,
+                stdout: help(),
+                stderr: String::new(),
+            });
+        }
         Action::Version => {
-            return Err(Exit { code: 0, stdout: format!("{}\n", crate::version_string()), stderr: String::new() });
+            return Err(Exit {
+                code: 0,
+                stdout: format!("{}\n", crate::version_string()),
+                stderr: String::new(),
+            });
         }
         Action::Exclude => out.exclude = Some(csv(&values[0])),
         Action::IgnoreDecorators => out.ignore_decorators = Some(csv(&values[0])),
@@ -415,11 +484,16 @@ fn apply(act: Action, values: Vec<String>, out: &mut CliArgs) -> Result<(), Exit
         Action::Format => out.format = Some(values[0].clone()),
         Action::NoReport => out.no_report = Some(csv(&values[0])),
         Action::Only => out.only = Some(csv(&values[0])),
-        Action::ShadowFile => out.shadow_files.push((values[0].clone(), values[1].clone())),
+        Action::ShadowFile => out
+            .shadow_files
+            .push((values[0].clone(), values[1].clone())),
         Action::MinConfidence => match py_int(&values[0]) {
             Some(n) => out.min_confidence = Some(n),
             None => {
-                return Err(action_error(act, &format!("invalid int value: '{}'", values[0])));
+                return Err(action_error(
+                    act,
+                    &format!("invalid int value: '{}'", values[0]),
+                ));
             }
         },
     }
@@ -494,22 +568,59 @@ mod tests {
 
     #[test]
     fn values() {
-        assert_eq!(p(&["--exclude", "x,y", "a"]).unwrap().exclude, Some(vec!["x".into(), "y".into()]));
-        assert_eq!(p(&["--exclude", "x", "a"]).unwrap().paths, Some(vec!["a".into()]));
-        assert_eq!(p(&["a", "b", "--sort-by-size"]).unwrap().paths, Some(vec!["a".into(), "b".into()]));
+        assert_eq!(
+            p(&["--exclude", "x,y", "a"]).unwrap().exclude,
+            Some(vec!["x".into(), "y".into()])
+        );
+        assert_eq!(
+            p(&["--exclude", "x", "a"]).unwrap().paths,
+            Some(vec!["a".into()])
+        );
+        assert_eq!(
+            p(&["a", "b", "--sort-by-size"]).unwrap().paths,
+            Some(vec!["a".into(), "b".into()])
+        );
         assert_eq!(p(&["--min", "5", "a"]).unwrap().min_confidence, Some(5));
-        assert_eq!(p(&["--min-confidence=60", "a"]).unwrap().min_confidence, Some(60));
-        assert_eq!(p(&["--", "-a", "b"]).unwrap().paths, Some(vec!["-a".into(), "b".into()]));
-        assert_eq!(p(&["--exclude=a", "--exclude=b", "p"]).unwrap().exclude, Some(vec!["b".into()]));
+        assert_eq!(
+            p(&["--min-confidence=60", "a"]).unwrap().min_confidence,
+            Some(60)
+        );
+        assert_eq!(
+            p(&["--", "-a", "b"]).unwrap().paths,
+            Some(vec!["-a".into(), "b".into()])
+        );
+        assert_eq!(
+            p(&["--exclude=a", "--exclude=b", "p"]).unwrap().exclude,
+            Some(vec!["b".into()])
+        );
         assert_eq!(p(&["--conf", "x", "p"]).unwrap().config, "x");
-        assert_eq!(p(&["-v", "--make-whitelist", "p"]).unwrap().verbose, Some(true));
+        assert_eq!(
+            p(&["-v", "--make-whitelist", "p"]).unwrap().verbose,
+            Some(true)
+        );
         assert_eq!(p(&[]).unwrap().paths, None);
         assert_eq!(p(&["--help"]).unwrap_err().code, 0);
         assert_eq!(
-            p(&["--shadow-file", "a.py", "b.py", "--shadow-file", "c.py", "d.py", "x"]).unwrap().shadow_files,
-            vec![("a.py".into(), "b.py".into()), ("c.py".into(), "d.py".into())]
+            p(&[
+                "--shadow-file",
+                "a.py",
+                "b.py",
+                "--shadow-file",
+                "c.py",
+                "d.py",
+                "x"
+            ])
+            .unwrap()
+            .shadow_files,
+            vec![
+                ("a.py".into(), "b.py".into()),
+                ("c.py".into(), "d.py".into())
+            ]
         );
-        assert_eq!(p(&["--shadow-file", "a.py", "b.py", "x"]).unwrap().paths, Some(vec!["x".into()]));
+        assert_eq!(
+            p(&["--shadow-file", "a.py", "b.py", "x"]).unwrap().paths,
+            Some(vec!["x".into()])
+        );
         assert_eq!(p(&["--version"]).unwrap_err().code, 0);
     }
 

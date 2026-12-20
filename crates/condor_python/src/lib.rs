@@ -19,16 +19,25 @@ use condor_core::{Analysis, FileScan, ItemKind, Language, ScanOptions};
 pub const BUNDLED_WHITELISTS: [(&str, &str); 13] = [
     ("argparse", include_str!("whitelists/argparse_whitelist.py")),
     ("ast", include_str!("whitelists/ast_whitelist.py")),
-    ("collections", include_str!("whitelists/collections_whitelist.py")),
+    (
+        "collections",
+        include_str!("whitelists/collections_whitelist.py"),
+    ),
     ("ctypes", include_str!("whitelists/ctypes_whitelist.py")),
     ("enum", include_str!("whitelists/enum_whitelist.py")),
     ("logging", include_str!("whitelists/logging_whitelist.py")),
     ("pint", include_str!("whitelists/pint_whitelist.py")),
-    ("socketserver", include_str!("whitelists/socketserver_whitelist.py")),
+    (
+        "socketserver",
+        include_str!("whitelists/socketserver_whitelist.py"),
+    ),
     ("ssl", include_str!("whitelists/ssl_whitelist.py")),
     ("string", include_str!("whitelists/string_whitelist.py")),
     ("sys", include_str!("whitelists/sys_whitelist.py")),
-    ("threading", include_str!("whitelists/threading_whitelist.py")),
+    (
+        "threading",
+        include_str!("whitelists/threading_whitelist.py"),
+    ),
     ("unittest", include_str!("whitelists/unittest_whitelist.py")),
 ];
 
@@ -40,7 +49,9 @@ pub struct Python {
 impl Python {
     /// With the bundled plugins only.
     pub fn bundled() -> Python {
-        Python { plugins: plugins::bundled() }
+        Python {
+            plugins: plugins::bundled(),
+        }
     }
 }
 
@@ -53,7 +64,10 @@ impl Language for Python {
     /// its source if vulture bundles it. vulture iterates a set here, so its
     /// order is unspecified; condor uses alphabetical order.
     fn implicit_sources(&self, analysis: &Analysis) -> Vec<(String, Option<&'static str>)> {
-        let mut imported: Vec<&str> = analysis.defined(ItemKind::Import).map(|i| i.name.as_str()).collect();
+        let mut imported: Vec<&str> = analysis
+            .defined(ItemKind::Import)
+            .map(|i| i.name.as_str())
+            .collect();
         imported.sort_unstable();
         imported.dedup();
         imported
@@ -63,9 +77,16 @@ impl Language for Python {
                 // finds `enum_whitelist.py` on case-insensitive file systems
                 // (the macOS and Windows defaults) but not on Linux.
                 let matches = |n: &str| {
-                    if cfg!(any(target_os = "macos", windows)) { n.eq_ignore_ascii_case(name) } else { n == name }
+                    if cfg!(any(target_os = "macos", windows)) {
+                        n.eq_ignore_ascii_case(name)
+                    } else {
+                        n == name
+                    }
                 };
-                let source = BUNDLED_WHITELISTS.iter().find(|(n, _)| matches(n)).map(|(_, s)| *s);
+                let source = BUNDLED_WHITELISTS
+                    .iter()
+                    .find(|(n, _)| matches(n))
+                    .map(|(_, s)| *s);
                 (format!("whitelists/{name}_whitelist.py"), source)
             })
             .collect()
